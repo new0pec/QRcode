@@ -105,9 +105,12 @@
   .stand-red span,.stand-green span{display:inline-block;min-width:2.6em;color:#fff;font-weight:700;border-radius:6px;padding:2px 6px;}
   .stand-red span{background:var(--stand-red);} .stand-green span{background:var(--stand-green);}
   .no-results,.loading{padding:28px 16px;text-align:center !important;color:var(--ink-2);white-space:normal;line-height:1.45;}
-  .support{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:10px;flex-shrink:0;font-size:.95rem;color:var(--ink-2);}
-  .support a{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:999px;color:var(--ink);font-weight:600;text-decoration:none;}
-  .toast{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  .support{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:10px;padding:10px 14px;flex-shrink:0;border-radius:var(--r-lg);font-size:.95rem;color:var(--ink-2);}
+  .support span{margin-right:2px;}
+  .support a{display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border-radius:999px;color:var(--ink);font-weight:600;text-decoration:none;background:var(--glass-hi);border:1px solid var(--edge);}
+  @media (hover:hover){ .support a:hover{background:var(--hover);} }
+  .support a:active{background:var(--press);}
+  .toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);
     color:var(--ink);padding:12px 18px;border-radius:var(--r-md);font-weight:600;display:none;z-index:1000;
     background:var(--toast);border-color:var(--toast-edge);width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.35;}
   .toast.err{background:var(--toast-err);border-color:var(--toast-err-edge);}
@@ -135,10 +138,10 @@
   <div class="table-wrap glass">
     <table id="flightsTable"><thead><tr><th>Voo</th><th>Origem</th><th>Matrícula</th><th>Stand</th><th>ATA</th><th>Estado</th></tr></thead><tbody id="tbody"><tr><td colspan="6" class="loading">A ler o FLIC…</td></tr></tbody></table>
   </div>
-  <nav class="support" aria-label="Apoiar este projeto">
+  <nav class="support glass" aria-label="Apoiar este projeto">
     <span>Apoiar este projeto</span>
-    <a class="glass" href="https://revolut.me/0pec" target="_blank" rel="noopener noreferrer">Revolut</a>
-    <a class="glass" href="https://www.paypal.com/paypalme/varader0zs" target="_blank" rel="noopener noreferrer">PayPal</a>
+    <a href="https://revolut.me/0pec" target="_blank" rel="noopener noreferrer">Revolut</a>
+    <a href="https://www.paypal.com/paypalme/varader0zs" target="_blank" rel="noopener noreferrer">PayPal</a>
   </nav>
 </div>
 <div class="toast glass" id="toast" role="status"></div>
