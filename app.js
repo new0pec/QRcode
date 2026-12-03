@@ -70,7 +70,7 @@ async function loadFlights() {
     const now = new Date(), cutoff = new Date(now.getTime() - 3 * 60 * 60 * 1000);
     allFlights = flights.filter(f => !f.flightTime || f.flightTime >= cutoff);
     renderTable(getFiltered());
-    document.getElementById('updated').textContent = 'Atualizado às ' + now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    document.getElementById('updated').innerHTML = '<span class="upd-label">Atualizado às </span>' + now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
   } catch (err) {
     if (allFlights.length) showToast('Não foi possível atualizar (' + err.message + '). A mostrar dados anteriores.', true);
     else tbody.innerHTML = `<tr><td colspan="${COLS}" class="no-results">Não foi possível ler o FLIC (${esc(err.message)}).<br>Toca em Atualizar para tentar de novo.</td></tr>`;

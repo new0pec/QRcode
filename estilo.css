@@ -54,9 +54,14 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;ma
 .header-right{display:flex;align-items:center;gap:8px;min-width:0;}
 .nav-link{display:inline-flex;align-items:center;min-height:36px;padding:0 14px;border-radius:999px;color:var(--ink);font-size:1rem;font-weight:700;text-decoration:none;white-space:nowrap;}
 .nav-link:active{background:var(--press);}
+.header-left{display:flex;align-items:center;gap:10px;min-width:0;}
+.nav-back{gap:6px;padding:0 12px 0 10px;}
 h1{font-size:1.75rem;font-weight:700;letter-spacing:.01em;margin:0;}
 #updated{font-size:.95rem;color:var(--ink-2);font-variant-numeric:tabular-nums;padding:4px 10px;border-radius:999px;}
 #updated:empty{display:none;}
+#updated{white-space:nowrap;}
+/* Partidas: o botão de voltar ocupa o lado esquerdo, por isso em ecrãs estreitos só se mostra a hora */
+@media (max-width:420px){ body.dep .upd-label{display:none;} }
 .glass{background:var(--glass);border:1px solid var(--edge);
   -webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){ .glass{background:var(--glass-hi);} }
