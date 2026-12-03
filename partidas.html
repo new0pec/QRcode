@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Partidas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#0B1B33">
+<script>(function(){var h=new Date().getHours();document.documentElement.dataset.theme=(h>=7&&h<19)?'day':'night';})();</script>
+<meta name="apple-mobile-web-app-title" content="Partidas">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Partidas</h1>
+    <div class="header-right">
+      <span id="updated" class="glass" aria-live="polite"></span>
+      <a class="nav-link glass" href="./">Chegadas</a>
+    </div>
+  </header>
+  <div class="toolbar">
+    <div class="search-wrap glass">
+      <input type="search" id="search" placeholder="Pesquisar" aria-label="Pesquisar" autocorrect="off" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button id="clearBtn" aria-label="Limpar pesquisa">×</button>
+    </div>
+    <button id="refreshBtn" class="glass">Atualizar</button>
+    <label class="filter-box glass">
+      <span class="ios-switch">
+        <input type="checkbox" id="filterToggle" aria-label="Filtrar stands e destinos">
+        <span class="slider"></span>
+      </span>
+    </label>
+  </div>
+  <div class="table-wrap glass">
+    <table id="flightsTable"><thead><tr><th>Voo</th><th>Destino</th><th>Matrícula</th><th>Stand</th><th>Gate</th><th>ATD</th><th>Remark</th></tr></thead><tbody id="tbody"><tr><td colspan="7" class="loading">A ler o FLIC…</td></tr></tbody></table>
+  </div>
+  <nav class="support glass" aria-label="Apoiar este projeto">
+    <span>Apoiar este projeto</span>
+    <a href="https://revolut.me/0pec" target="_blank" rel="noopener noreferrer">Revolut</a>
+    <a href="https://www.paypal.com/paypalme/varader0zs" target="_blank" rel="noopener noreferrer">PayPal</a>
+  </nav>
+</div>
+<div class="toast glass" id="toast" role="status"></div>
+<script>window.FLIC_PAGE={kind:'dep',url:'https://flic.tap.pt/flic_ui/FLIC.aspx?id=ME-LISP1-ALL_dep'};</script>
+<script src="app.js"></script>
+</body>
+</html>
