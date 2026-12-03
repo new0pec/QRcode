@@ -1,0 +1,186 @@
+// Código partilhado por Chegadas (index.html) e Partidas (partidas.html).
+// Cada página define window.FLIC_PAGE = { kind: 'arr' | 'dep', url: '...' } antes de carregar este ficheiro.
+const PAGE = window.FLIC_PAGE;
+const IS_DEP = PAGE.kind === 'dep';
+const PROXY = 'https://proxy.cors.dev/';
+const ANA_URL = 'https://busdriverlis.ana.pt/pt/bus-driver/search';
+const HIDDEN_STANDS = ['141','142','143','144','145','146','147','114','115','116','117','122','123','124','125','126'];
+const GREEN_STANDS = ['200','201','202','203','204','205','206','207','208','209'];
+// Origens (chegadas) ou destinos (partidas) escondidos pelo filtro
+const HIDDEN_PLACES = ['YYZ','BOS','IAD','MIA','EWR','LAX','JFK','LHR','DUB','DXB'];
+const COLS = IS_DEP ? 7 : 6;
+const PLACE_WORD = IS_DEP ? 'destinos' : 'origens';
+
+let allFlights = [], selected = null, filterActive = false, searchTimeout = null;
+
+function applyTheme() {
+  const h = new Date().getHours(), day = h >= 7 && h < 19;
+  document.documentElement.dataset.theme = day ? 'day' : 'night';
+  document.querySelector('meta[name=theme-color]').content = day ? '#E6ECF5' : '#0B1B33';
+}
+applyTheme();
+setInterval(applyTheme, 5 * 60 * 1000);
+if (IS_DEP) document.body.classList.add('no-tap', 'dep');
+
+function esc(v) { return String(v || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function flightTimeFrom(timeStr, pageDate) {
+  if (!timeStr || !/^\d{2}:\d{2}$/.test(timeStr)) return null;
+  const [h, m] = timeStr.split(':').map(Number);
+  const t = new Date(pageDate);
+  t.setHours(h, m, 0, 0);
+  if (t.getTime() > Date.now() + 12 * 60 * 60 * 1000) t.setDate(t.getDate() - 1);
+  return t;
+}
+
+function parseRow(cells, pageDate) {
+  const base = { airline: cells[0], number: cells[1], fullFlight: cells[0] + cells[1], registration: cells[3] || '', eqt: cells[4] || '', stand: cells[5] || '' };
+  if (IS_DEP) {
+    // companhia | número | DESTIN | REG | EQT | STAND | GATE | STD | ETD | ATD | REMARKS
+    const std = cells[7] || '', etd = cells[8] || '', atd = cells[9] || '';
+    return { ...base, place: cells[2] || '', gate: cells[6] || '', std, etd, atd, remarks: cells[10] || '', flightTime: flightTimeFrom(atd || etd || std, pageDate) };
+  }
+  // companhia | número | ORIGEM | REG | EQT | STAND | STA | ETA | ATA | REMARKS
+  const sta = cells[6] || '', eta = cells[7] || '', ata = cells[8] || '';
+  return { ...base, place: cells[2] || '', sta, eta, ata, remarks: cells[9] || '', flightTime: flightTimeFrom(ata || eta || sta, pageDate) };
+}
+
+async function loadFlights() {
+  const tbody = document.getElementById('tbody');
+  const btn = document.getElementById('refreshBtn');
+  btn.setAttribute('aria-busy', 'true');
+  btn.textContent = 'A atualizar…';
+  if (!allFlights.length) tbody.innerHTML = `<tr><td colspan="${COLS}" class="loading">A ler o FLIC…</td></tr>`;
+  try {
+    const response = await fetch(PROXY + PAGE.url);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const html = await response.text();
+    const dateMatch = html.match(/(\d{2})(\w{3})(\d{2})\s+(\d{2}):(\d{2})/);
+    let pageDate = new Date();
+    if (dateMatch) {
+      const months = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
+      pageDate = new Date(2000 + parseInt(dateMatch[3]), months[dateMatch[2]] ?? new Date().getMonth(), parseInt(dateMatch[1]));
+    }
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const flights = [];
+    for (const tr of doc.querySelectorAll('tr')) {
+      const cells = Array.from(tr.querySelectorAll('td')).map(td => td.textContent.trim());
+      if (cells.length >= 4 && /^[A-Z0-9]{2,3}$/.test(cells[0]) && /^\d+$/.test(cells[1])) flights.push(parseRow(cells, pageDate));
+    }
+    const now = new Date(), cutoff = new Date(now.getTime() - 3 * 60 * 60 * 1000);
+    allFlights = flights.filter(f => !f.flightTime || f.flightTime >= cutoff);
+    renderTable(getFiltered());
+    document.getElementById('updated').textContent = 'Atualizado às ' + now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+  } catch (err) {
+    if (allFlights.length) showToast('Não foi possível atualizar (' + err.message + '). A mostrar dados anteriores.', true);
+    else tbody.innerHTML = `<tr><td colspan="${COLS}" class="no-results">Não foi possível ler o FLIC (${esc(err.message)}).<br>Toca em Atualizar para tentar de novo.</td></tr>`;
+  } finally {
+    btn.removeAttribute('aria-busy');
+    btn.textContent = 'Atualizar';
+  }
+}
+
+function standCell(f) {
+  const stand = String(f.stand || '').trim();
+  const cls = HIDDEN_STANDS.includes(stand) ? 'stand-red' : GREEN_STANDS.includes(stand) ? 'stand-green' : '';
+  return `<td class="${cls}">${cls ? `<span>${esc(stand)}</span>` : esc(stand)}</td>`;
+}
+
+function rowHtml(f) {
+  const rem = esc(f.remarks), remCls = rem.replace(/[^A-Z]/gi, '');
+  const head = `<td><strong>${esc(f.fullFlight)}</strong></td><td>${esc(f.place)}</td><td>${esc(f.registration) || '—'}</td>${standCell(f)}`;
+  if (IS_DEP) return head + `<td>${esc(f.gate)}</td><td>${esc(f.atd)}</td><td class="remarks ${remCls}">${rem}</td>`;
+  return head + `<td>${esc(f.ata)}</td><td class="remarks ${remCls}">${rem}</td>`;
+}
+
+function renderTable(list) {
+  const tbody = document.getElementById('tbody');
+  if (!list || list.length === 0) {
+    const q = esc(document.getElementById('search').value.trim());
+    const hint = q
+      ? `Nenhum voo com «${q}».<br>` + (filterActive ? 'Desliga o filtro ou limpa a pesquisa.' : 'Limpa a pesquisa para ver todos.')
+      : (filterActive ? `Sem voos nas últimas horas.<br>Desliga o filtro para ver os stands e ${PLACE_WORD} escondidos.` : 'Sem voos nas últimas horas.');
+    tbody.innerHTML = `<tr><td colspan="${COLS}" class="no-results">${hint}</td></tr>`;
+    return;
+  }
+  const maxRows = 80;
+  const frag = document.createDocumentFragment();
+  list.slice(0, maxRows).forEach((f, i) => {
+    const tr = document.createElement('tr');
+    tr.dataset.idx = i;
+    if (selected && selected.fullFlight === f.fullFlight) tr.classList.add('selected');
+    tr.innerHTML = rowHtml(f);
+    frag.appendChild(tr);
+  });
+  tbody.innerHTML = '';
+  tbody.appendChild(frag);
+  if (list.length > maxRows) {
+    const more = document.createElement('tr');
+    more.innerHTML = `<td colspan="${COLS}" class="no-results">A mostrar ${maxRows} de ${list.length}. Pesquisa para encontrar os restantes.</td>`;
+    tbody.appendChild(more);
+  }
+}
+
+let toastTimer = null;
+function showToast(msg, isErr) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.toggle('err', !!isErr);
+  toast.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.style.display = 'none', isErr ? 3500 : 1500);
+}
+
+// Só nas Chegadas: tocar numa linha copia VOO|MATRÍCULA|ORIGEM e abre o busdriverlis
+function selectFlight(f, tr) {
+  selected = f;
+  document.querySelectorAll('#tbody tr.selected').forEach(r => r.classList.remove('selected'));
+  if (tr) tr.classList.add('selected');
+  const text = `${f.fullFlight}|${f.registration || ''}|${f.place || ''}`;
+  navigator.clipboard.writeText(text)
+    .then(() => showToast(`Copiado: ${text}`))
+    .catch(() => showToast('Não foi possível copiar. Tenta de novo.', true));
+  // Abrir diretamente no gesto do utilizador para o Safari não bloquear
+  window.open(ANA_URL, '_blank');
+}
+
+function getFiltered() {
+  let list = allFlights;
+  if (filterActive) list = list.filter(f => !HIDDEN_STANDS.includes(String(f.stand || '').trim()) && !HIDDEN_PLACES.includes(String(f.place || '').trim().toUpperCase()));
+  const q = (document.getElementById('search').value || '').toUpperCase().trim();
+  if (!q) return list;
+  // Com exatamente 3 caracteres: fim da matrícula, origem/destino ou voo
+  if (q.length === 3) {
+    return list.filter(f => (f.registration || '').toUpperCase().slice(-3) === q || (f.place || '').toUpperCase() === q || (f.fullFlight || '').toUpperCase().includes(q));
+  }
+  // Outras pesquisas: resultados no topo
+  const matches = [], others = [];
+  list.forEach(f => {
+    const hay = [f.fullFlight, f.place, f.registration, f.remarks, f.gate].map(v => (v || '').toUpperCase());
+    (hay.some(v => v.includes(q)) ? matches : others).push(f);
+  });
+  return [...matches, ...others];
+}
+
+function doSearch() { clearTimeout(searchTimeout); renderTable(getFiltered()); }
+
+if (!IS_DEP) {
+  document.getElementById('tbody').addEventListener('click', e => {
+    const tr = e.target.closest('tr');
+    if (!tr || !tr.dataset.idx) return;
+    const f = getFiltered()[parseInt(tr.dataset.idx, 10)];
+    if (f) selectFlight(f, tr);
+  });
+}
+const searchInput = document.getElementById('search');
+searchInput.addEventListener('input', () => {
+  searchInput.value = searchInput.value.toUpperCase();
+  const q = searchInput.value.trim();
+  // Atualiza sozinho com 3 letras (matrícula) ou quando limpa
+  if (q.length === 3 || q.length === 0) { clearTimeout(searchTimeout); searchTimeout = setTimeout(doSearch, 100); }
+});
+searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); searchInput.blur(); } });
+document.getElementById('clearBtn').addEventListener('click', () => { searchInput.value = ''; doSearch(); searchInput.focus(); });
+document.getElementById('filterToggle').addEventListener('change', e => { filterActive = e.target.checked; doSearch(); });
+document.getElementById('refreshBtn').addEventListener('click', () => loadFlights());
+loadFlights();
