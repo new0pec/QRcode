@@ -8,7 +8,7 @@ const HIDDEN_STANDS = ['141','142','143','144','145','146','147','114','115','11
 const GREEN_STANDS = ['200','201','202','203','204','205','206','207','208','209'];
 // Origens (chegadas) ou destinos (partidas) escondidos pelo filtro
 const HIDDEN_PLACES = ['YYZ','BOS','IAD','MIA','EWR','LAX','JFK','LHR','DUB','DXB'];
-const COLS = IS_DEP ? 7 : 6;
+const COLS = IS_DEP ? 8 : 6;
 const PLACE_WORD = IS_DEP ? 'destinos' : 'origens';
 
 let allFlights = [], selected = null, filterActive = false, searchTimeout = null;
@@ -89,7 +89,7 @@ function standCell(f) {
 function rowHtml(f) {
   const rem = esc(f.remarks), remCls = rem.replace(/[^A-Z]/gi, '');
   const head = `<td><strong>${esc(f.fullFlight)}</strong></td><td>${esc(f.place)}</td><td>${esc(f.registration) || '—'}</td>${standCell(f)}`;
-  if (IS_DEP) return head + `<td>${esc(f.gate)}</td><td>${esc(f.std)}</td><td class="remarks ${remCls}">${rem}</td>`;
+  if (IS_DEP) return head + `<td>${esc(f.gate)}</td><td>${esc(f.std)}</td><td>${esc(f.etd)}</td><td class="remarks ${remCls}">${rem}</td>`;
   return head + `<td>${esc(f.ata)}</td><td class="remarks ${remCls}">${rem}</td>`;
 }
 
