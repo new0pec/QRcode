@@ -98,13 +98,14 @@ tr.selected,tr.selected:hover{background:var(--sel);}
 .remarks{font-size:.85rem;font-weight:600;}
 .remarks.ARRIVED,.remarks.DEPARTED,.remarks.AIRBORNE{color:var(--ok);} .remarks.CANCELED,.remarks.CANCELLED{color:var(--bad);}
 body.no-tap tbody tr{cursor:default;}
-/* Partidas: 7 colunas têm de caber no iPhone ao alto */
+/* Partidas: 8 colunas têm de caber no iPhone ao alto */
 body.dep table{font-size:.95rem;}
 body.dep th,body.dep td{padding-left:2px;padding-right:2px;}
 body.dep th:first-child,body.dep td:first-child{padding-left:10px;}
 body.dep th:last-child,body.dep td:last-child{padding-right:8px;}
 body.dep .remarks{font-size:.74rem;}
 body.dep .stand-red span,body.dep .stand-green span{min-width:2.3em;padding:2px 4px;}
+@media (max-width:430px){ body.dep table{font-size:.84rem;} body.dep .remarks{font-size:.68rem;} body.dep th:first-child,body.dep td:first-child{padding-left:8px;} body.dep th:last-child,body.dep td:last-child{padding-right:6px;} }
 .stand-red span,.stand-green span{display:inline-block;min-width:2.6em;color:#fff;font-weight:700;border-radius:6px;padding:2px 6px;}
 .stand-red span{background:var(--stand-red);} .stand-green span{background:var(--stand-green);}
 .no-results,.loading{padding:28px 16px;text-align:center !important;color:var(--ink-2);white-space:normal;line-height:1.45;}
