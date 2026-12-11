@@ -89,7 +89,7 @@ function standCell(f) {
 function rowHtml(f) {
   const rem = esc(f.remarks), remCls = rem.replace(/[^A-Z]/gi, '');
   const head = `<td><strong>${esc(f.fullFlight)}</strong></td><td>${esc(f.place)}</td><td>${esc(f.registration) || '—'}</td>${standCell(f)}`;
-  if (IS_DEP) return head + `<td>${esc(f.gate)}</td><td>${esc(f.atd)}</td><td class="remarks ${remCls}">${rem}</td>`;
+  if (IS_DEP) return head + `<td>${esc(f.gate)}</td><td>${esc(f.std)}</td><td class="remarks ${remCls}">${rem}</td>`;
   return head + `<td>${esc(f.ata)}</td><td class="remarks ${remCls}">${rem}</td>`;
 }
 
