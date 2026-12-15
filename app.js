@@ -247,7 +247,7 @@ function showTicket(f, tr) {
       <p class="ticket-type">${esc(AIRCRAFT[f.eqt] || f.eqt)}</p>
     </div>
   </div>`;
-  const onKey = e => { if (e.key === 'Escape') closeTicket(); };
+  const onKey = e => { if (e.key === 'Escape' && !confirmOpen) closeTicket(); };
   closeTicket = () => {
     closeTicket = null;
     document.removeEventListener('keydown', onKey);
@@ -263,26 +263,22 @@ function showTicket(f, tr) {
   overlay.querySelector('.ticket').focus({ preventScroll: true });
 }
 
-// Aviso "Confirma a matrícula do AVIÃO": depois de confirmado, só volta passados 30 minutos fora da app.
-// localStorage guarda a última vez que a app esteve em uso com a matrícula confirmada,
-// por isso fechar e reabrir o link, ou trocar entre Chegadas e Partidas, não volta a perguntar.
-const CONFIRM_AGAIN_MS = 30 * 60 * 1000;
-const CONFIRM_KEY = 'matriculaConfirmada';
-let confirmMemory = 0;
-function confirmStamp() {
-  confirmMemory = Date.now();
-  try { localStorage.setItem(CONFIRM_KEY, confirmMemory); } catch { /* sem armazenamento: vale só nesta página */ }
-}
-function isConfirmed() {
-  let last = confirmMemory;
-  try { last = Math.max(last, Number(localStorage.getItem(CONFIRM_KEY)) || 0); } catch { /* idem */ }
-  return last > 0 && Date.now() - last < CONFIRM_AGAIN_MS;
-}
+// Aviso "Confirma a matrícula do AVIÃO": aparece sempre que se abre o link e sempre que se volta à página
+// depois de ela ficar em segundo plano. Só não aparece ao trocar entre Chegadas e Partidas.
+const SWITCH_KEY = 'trocaPagina', PENDING_KEY = 'matriculaPorConfirmar';
+let confirmOpen = false, switchingAt = 0;
+function tabGet(key) { try { return sessionStorage.getItem(key); } catch { return null; } }
+function tabSet(key, value) { try { value ? sessionStorage.setItem(key, value) : sessionStorage.removeItem(key); } catch { /* sem armazenamento: o aviso aparece sempre */ } }
 
 function showConfirm() {
-  if (document.querySelector('.confirm')) return;
-  if (closeTicket) closeTicket();
+  if (confirmOpen) return;
+  confirmOpen = true;
+  tabSet(PENDING_KEY, '1');
+  document.querySelectorAll('.confirm').forEach(old => old.remove());
   const page = document.querySelector('.container');
+  // Um cartão de embarque aberto fica por baixo, bloqueado, e volta depois de confirmar
+  const ticket = document.querySelector('.ticket-scrim:not(.done)');
+  if (ticket) ticket.inert = true;
   const overlay = document.createElement('div');
   overlay.className = 'confirm';
   overlay.innerHTML = `<div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" tabindex="-1">
@@ -313,8 +309,14 @@ function showConfirm() {
     done = true; pointer = null;
     slide.classList.add('settle', 'ok');
     move(range());
-    confirmStamp();
-    setTimeout(() => { overlay.classList.add('done'); page.inert = false; }, 420);
+    confirmOpen = false;
+    tabSet(PENDING_KEY, '');
+    setTimeout(() => {
+      overlay.classList.add('done');
+      if (confirmOpen) return;
+      page.inert = !!closeTicket;
+      if (ticket) { ticket.inert = false; ticket.querySelector('.ticket').focus({ preventScroll: true }); }
+    }, 420);
     setTimeout(() => overlay.remove(), 760);
   };
   knob.addEventListener('pointerdown', e => {
@@ -333,20 +335,17 @@ function showConfirm() {
   overlay.querySelector('.confirm-card').focus({ preventScroll: true });
 }
 
-function checkConfirm() {
-  if (!isConfirmed()) { showConfirm(); return; }
-  confirmStamp();
-  // Já confirmado noutro separador: fecha o aviso que ficou aberto neste
-  const open = document.querySelector('.confirm');
-  if (open && !open.querySelector('.slide.ok')) {
-    open.remove();
-    document.querySelector('.container').inert = false;
-  }
-}
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) checkConfirm();
-  else if (isConfirmed()) confirmStamp();
+const isSwitching = () => Date.now() - switchingAt < 10 * 1000;
+document.querySelector('.nav-link').addEventListener('click', e => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+  switchingAt = Date.now();
+  tabSet(SWITCH_KEY, switchingAt);
 });
-// Enquanto a app está à vista, o tempo fora não conta
-setInterval(() => { if (!document.hidden) checkConfirm(); }, 60 * 1000);
-checkConfirm();
+// Mostra logo ao sair, para o aviso já lá estar quando se volta
+document.addEventListener('visibilitychange', () => { if (document.hidden && !isSwitching()) showConfirm(); });
+// Botão "voltar" do browser entre as duas páginas: só aparece se ficou por confirmar
+window.addEventListener('pageshow', e => { if (e.persisted) { switchingAt = 0; if (tabGet(PENDING_KEY)) showConfirm(); } });
+
+const switched = Date.now() - (Number(tabGet(SWITCH_KEY)) || 0) < 60 * 1000;
+tabSet(SWITCH_KEY, '');
+if (!switched || tabGet(PENDING_KEY)) showConfirm();
