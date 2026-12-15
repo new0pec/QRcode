@@ -15,6 +15,7 @@
   --support:rgba(245,165,36,.20); --support-edge:rgba(245,165,36,.55); --support-ink:#FFE2B0;
   --head:rgba(8,18,38,.88); --solid:#0E2140; --switch-off:rgba(255,255,255,.22);
   --press:rgba(255,255,255,.08); --hover:rgba(255,255,255,.06);
+  --scrim:rgba(2,8,20,.62); --track:rgba(255,255,255,.12);
   --toast:rgba(16,58,40,.78); --toast-edge:rgba(110,231,168,.45);
   --toast-err:rgba(80,18,18,.8); --toast-err-edge:rgba(255,155,147,.5);
   --bg:
@@ -32,6 +33,7 @@
   --sel:rgba(47,107,255,.16);
   --head:rgba(255,255,255,.92); --solid:#FFFFFF; --switch-off:rgba(11,27,51,.22);
   --press:rgba(11,27,51,.08); --hover:rgba(11,27,51,.05);
+  --scrim:rgba(11,27,51,.42); --track:rgba(11,27,51,.09);
   --toast:rgba(222,246,232,.92); --toast-edge:rgba(15,122,67,.45);
   --toast-err:rgba(253,228,226,.94); --toast-err-edge:rgba(180,35,24,.45);
   --bg:
@@ -119,3 +121,25 @@ body.dep .stand-red span,body.dep .stand-green span{min-width:2.3em;padding:2px 
   color:var(--ink);padding:12px 18px;border-radius:var(--r-md);font-weight:600;display:none;z-index:1000;
   background:var(--toast);border-color:var(--toast-edge);width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.35;}
 .toast.err{background:var(--toast-err);border-color:var(--toast-err-edge);}
+/* Aviso ao abrir: confirmar a matrícula, com deslizador */
+.confirm{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;
+  padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  background:var(--scrim);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:confirm-fade .25s ease-out;transition:opacity .3s ease;touch-action:none;}
+.confirm-card{width:100%;max-width:360px;padding:26px 18px 18px;text-align:center;background:var(--solid);border:1px solid var(--edge);border-radius:24px;
+  box-shadow:0 24px 60px rgba(0,0,0,.32);outline:none;animation:confirm-rise .45s cubic-bezier(.2,.8,.2,1);transition:transform .3s ease;}
+.confirm.done{opacity:0;pointer-events:none;} .confirm.done .confirm-card{transform:scale(.95);}
+.confirm-icon{display:flex;align-items:center;justify-content:center;width:68px;height:68px;margin:0 auto 14px;border-radius:50%;background:var(--amber);color:#0B1B33;}
+.confirm-title{margin:0;font-size:1.5rem;font-weight:600;line-height:1.15;}
+.confirm-title strong{display:block;font-size:2.6rem;font-weight:700;letter-spacing:.03em;line-height:1.1;}
+.slide{position:relative;height:60px;margin-top:24px;border-radius:30px;background:var(--track);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;}
+.slide-fill{position:absolute;inset:0 auto 0 0;width:60px;border-radius:30px;background:var(--runway);}
+.slide-label{position:absolute;inset:0 12px 0 62px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;font-weight:600;white-space:nowrap;pointer-events:none;}
+.slide-knob{position:absolute;left:4px;top:4px;width:52px;height:52px;padding:0;border:0;border-radius:50%;background:#fff;color:#0B1B33;display:flex;align-items:center;justify-content:center;
+  cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent;box-shadow:0 2px 6px rgba(0,0,0,.28);}
+.slide-knob:active{cursor:grabbing;} .slide-knob:focus-visible{outline-offset:-4px;}
+.slide-knob .ok-icon,.slide.ok .go-icon{display:none;} .slide.ok .ok-icon{display:block;} .slide.ok .slide-knob{color:#1D7F47;} .slide.ok .slide-fill{background:#1D7F47;}
+.slide.settle .slide-knob{transition:transform .28s cubic-bezier(.2,.8,.2,1);} .slide.settle .slide-fill{transition:width .28s cubic-bezier(.2,.8,.2,1),background .2s;} .slide.settle .slide-label{transition:opacity .28s;}
+@keyframes confirm-fade{from{opacity:0;}}
+@keyframes confirm-rise{from{opacity:0;transform:translateY(18px) scale(.97);}}
+@media (max-height:360px){ .confirm-icon{display:none;} .confirm-card{padding-top:16px;} .slide{margin-top:14px;} }
+@media (prefers-reduced-motion:reduce){ .confirm,.confirm-card,.slide *{animation:none !important;transition:none !important;} }

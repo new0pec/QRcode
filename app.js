@@ -184,3 +184,77 @@ document.getElementById('clearBtn').addEventListener('click', () => { searchInpu
 document.getElementById('filterToggle').addEventListener('change', e => { filterActive = e.target.checked; doSearch(); });
 document.getElementById('refreshBtn').addEventListener('click', () => loadFlights());
 loadFlights();
+
+// Aviso "Confirma a matrícula do AVIÃO": aparece ao abrir a app e ao voltar passados 30 minutos.
+// Guardado em sessionStorage para não repetir ao trocar entre Chegadas e Partidas.
+const CONFIRM_AGAIN_MS = 30 * 60 * 1000;
+const confirmMemory = {};
+function confirmGet(key) { try { return sessionStorage.getItem(key); } catch { return confirmMemory[key] || null; } }
+function confirmSet(key, value) { try { sessionStorage.setItem(key, value); } catch { confirmMemory[key] = value; } }
+
+function showConfirm() {
+  if (document.querySelector('.confirm')) return;
+  const page = document.querySelector('.container');
+  const overlay = document.createElement('div');
+  overlay.className = 'confirm';
+  overlay.innerHTML = `<div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" tabindex="-1">
+    <div class="confirm-icon"><svg width="42" height="42" viewBox="3 1 20 20" aria-hidden="true"><path transform="rotate(45 13 11)" d="M13 3c.7 0 1.2.6 1.2 1.4V9l6.3 3.6v1.7l-6.3-1.8v3.8l1.8 1.4V19L13 18.2l-3 .8v-1.3l1.8-1.4v-3.8l-6.3 1.8v-1.7L11.8 9V4.4C11.8 3.6 12.3 3 13 3z" fill="currentColor"/></svg></div>
+    <h2 class="confirm-title" id="confirmTitle">Confirma a matrícula do <strong>AVIÃO</strong></h2>
+    <div class="slide">
+      <div class="slide-fill"></div>
+      <span class="slide-label" aria-hidden="true">Desliza para confirmar</span>
+      <button type="button" class="slide-knob" aria-label="Confirmar matrícula">
+        <svg class="go-icon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l6 6-6 6M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg class="ok-icon" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>`;
+  const slide = overlay.querySelector('.slide'), knob = overlay.querySelector('.slide-knob');
+  const fill = overlay.querySelector('.slide-fill'), label = overlay.querySelector('.slide-label');
+  let pointer = null, startX = 0, pos = 0, done = false;
+  const range = () => slide.clientWidth - 60;
+  const move = x => {
+    pos = Math.max(0, Math.min(range(), x));
+    knob.style.transform = `translateX(${pos}px)`;
+    fill.style.width = `${60 + pos}px`;
+    label.style.opacity = Math.max(0, 1 - pos / (range() * .6));
+  };
+  const release = () => { pointer = null; slide.classList.add('settle'); move(0); };
+  const confirm = () => {
+    if (done) return;
+    done = true; pointer = null;
+    slide.classList.add('settle', 'ok');
+    move(range());
+    confirmSet('matriculaOk', '1');
+    setTimeout(() => { overlay.classList.add('done'); page.inert = false; }, 420);
+    setTimeout(() => overlay.remove(), 760);
+  };
+  knob.addEventListener('pointerdown', e => {
+    if (done || pointer !== null) return;
+    pointer = e.pointerId; startX = e.clientX - pos;
+    slide.classList.remove('settle');
+    knob.setPointerCapture(pointer);
+  });
+  knob.addEventListener('pointermove', e => { if (e.pointerId === pointer) move(e.clientX - startX); });
+  knob.addEventListener('pointerup', e => { if (e.pointerId === pointer) pos >= range() * .9 ? confirm() : release(); });
+  knob.addEventListener('pointercancel', e => { if (e.pointerId === pointer) release(); });
+  // Teclado e leitores de ecrã: um toque normal (detail > 0) não confirma
+  knob.addEventListener('click', e => { if (e.detail === 0) confirm(); });
+  page.inert = true;
+  document.body.appendChild(overlay);
+  overlay.querySelector('.confirm-card').focus({ preventScroll: true });
+}
+
+function checkConfirm() {
+  const away = Number(confirmGet('matriculaAway')) || 0;
+  if (!confirmGet('matriculaOk') || (away && Date.now() - away >= CONFIRM_AGAIN_MS)) {
+    confirmSet('matriculaOk', '');
+    showConfirm();
+  }
+  confirmSet('matriculaAway', '');
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) confirmSet('matriculaAway', Date.now());
+  else checkConfirm();
+});
+checkConfirm();
