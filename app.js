@@ -20,7 +20,7 @@ function applyTheme() {
 }
 applyTheme();
 setInterval(applyTheme, 5 * 60 * 1000);
-if (IS_DEP) document.body.classList.add('no-tap', 'dep');
+if (IS_DEP) document.body.classList.add('dep');
 
 function esc(v) { return String(v || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
@@ -80,9 +80,10 @@ async function loadFlights() {
   }
 }
 
+function standClass(stand) { return HIDDEN_STANDS.includes(stand) ? 'stand-red' : GREEN_STANDS.includes(stand) ? 'stand-green' : ''; }
+
 function standCell(f) {
-  const stand = String(f.stand || '').trim();
-  const cls = HIDDEN_STANDS.includes(stand) ? 'stand-red' : GREEN_STANDS.includes(stand) ? 'stand-green' : '';
+  const stand = String(f.stand || '').trim(), cls = standClass(stand);
   return `<td class="${cls}">${cls ? `<span>${esc(stand)}</span>` : esc(stand)}</td>`;
 }
 
@@ -108,6 +109,7 @@ function renderTable(list) {
   list.slice(0, maxRows).forEach((f, i) => {
     const tr = document.createElement('tr');
     tr.dataset.idx = i;
+    if (IS_DEP) tr.tabIndex = 0;
     if (selected && selected.fullFlight === f.fullFlight) tr.classList.add('selected');
     tr.innerHTML = rowHtml(f);
     frag.appendChild(tr);
@@ -164,14 +166,13 @@ function getFiltered() {
 
 function doSearch() { clearTimeout(searchTimeout); renderTable(getFiltered()); }
 
-if (!IS_DEP) {
-  document.getElementById('tbody').addEventListener('click', e => {
-    const tr = e.target.closest('tr');
-    if (!tr || !tr.dataset.idx) return;
-    const f = getFiltered()[parseInt(tr.dataset.idx, 10)];
-    if (f) selectFlight(f, tr);
-  });
+function openRow(tr) {
+  if (!tr || !tr.dataset.idx) return;
+  const f = getFiltered()[parseInt(tr.dataset.idx, 10)];
+  if (f) (IS_DEP ? showTicket : selectFlight)(f, tr);
 }
+document.getElementById('tbody').addEventListener('click', e => openRow(e.target.closest('tr')));
+document.getElementById('tbody').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openRow(e.target.closest('tr')); } });
 const searchInput = document.getElementById('search');
 searchInput.addEventListener('input', () => {
   searchInput.value = searchInput.value.toUpperCase();
@@ -184,6 +185,83 @@ document.getElementById('clearBtn').addEventListener('click', () => { searchInpu
 document.getElementById('filterToggle').addEventListener('change', e => { filterActive = e.target.checked; doSearch(); });
 document.getElementById('refreshBtn').addEventListener('click', () => loadFlights());
 loadFlights();
+
+// Só nas Partidas: tocar numa linha abre os detalhes do voo em forma de cartão de embarque.
+// O FLIC só envia códigos; um código que não esteja nestas listas aparece tal como vem.
+const CITIES = {
+  ABJ: 'Abidjan', ACC: 'Acra', ACE: 'Lanzarote', AGA: 'Agadir', AGP: 'Málaga', ALC: 'Alicante', ALG: 'Argel', AMM: 'Amã', AMS: 'Amesterdão', ARN: 'Estocolmo', ATH: 'Atenas', AUH: 'Abu Dhabi', AYT: 'Antália',
+  BCN: 'Barcelona', BEG: 'Belgrado', BEL: 'Belém', BER: 'Berlim', BFS: 'Belfast', BGY: 'Bérgamo', BHX: 'Birmingham', BIO: 'Bilbau', BJL: 'Banjul', BLL: 'Billund', BLQ: 'Bolonha', BOD: 'Bordéus', BOS: 'Boston', BRI: 'Bari', BRS: 'Bristol', BRU: 'Bruxelas', BSB: 'Brasília', BSL: 'Basileia', BUD: 'Budapeste', BVA: 'Paris Beauvais', BVC: 'Boa Vista',
+  CAG: 'Cagliari', CAI: 'Cairo', CCS: 'Caracas', CDG: 'Paris', CGN: 'Colónia', CIA: 'Roma Ciampino', CMN: 'Casablanca', CNF: 'Belo Horizonte', CPH: 'Copenhaga', CRL: 'Charleroi', CTA: 'Catânia', CUN: 'Cancún', CWB: 'Curitiba',
+  DKR: 'Dakar', DOH: 'Doha', DSS: 'Dakar', DUB: 'Dublin', DUS: 'Dusseldórfia', DXB: 'Dubai', EDI: 'Edimburgo', EIN: 'Eindhoven', EWR: 'Nova Iorque Newark', FAO: 'Faro', FCO: 'Roma', FLN: 'Florianópolis', FLR: 'Florença', FNC: 'Funchal', FOR: 'Fortaleza', FRA: 'Frankfurt', FUE: 'Fuerteventura',
+  GIG: 'Rio de Janeiro', GLA: 'Glasgow', GOT: 'Gotemburgo', GRU: 'São Paulo', GRX: 'Granada', GVA: 'Genebra', HAJ: 'Hanôver', HAM: 'Hamburgo', HEL: 'Helsínquia', HER: 'Heraklion', HOR: 'Horta', HRG: 'Hurghada', IAD: 'Washington', IBZ: 'Ibiza', ICN: 'Seul', IST: 'Istambul', JFK: 'Nova Iorque JFK', JMK: 'Míconos', JTR: 'Santorini',
+  KEF: 'Reiquejavique', KRK: 'Cracóvia', LAD: 'Luanda', LAX: 'Los Angeles', LBA: 'Leeds', LCG: 'Corunha', LCY: 'Londres City', LEJ: 'Leipzig', LGW: 'Londres Gatwick', LHR: 'Londres Heathrow', LIL: 'Lille', LIN: 'Milão Linate', LIS: 'Lisboa', LPA: 'Gran Canaria', LPL: 'Liverpool', LTN: 'Londres Luton', LUX: 'Luxemburgo', LYS: 'Lyon',
+  MAD: 'Madrid', MAH: 'Menorca', MAN: 'Manchester', MCO: 'Orlando', MCZ: 'Maceió', MIA: 'Miami', MLA: 'Malta', MPL: 'Montpellier', MPM: 'Maputo', MRS: 'Marselha', MUC: 'Munique', MXP: 'Milão Malpensa', NAP: 'Nápoles', NAT: 'Natal', NBJ: 'Luanda', NCE: 'Nice', NCL: 'Newcastle', NTE: 'Nantes', NUE: 'Nuremberga',
+  OPO: 'Porto', ORD: 'Chicago', ORK: 'Cork', ORY: 'Paris Orly', OSL: 'Oslo', OTP: 'Bucareste', OVD: 'Astúrias', OXB: 'Bissau', PDL: 'Ponta Delgada', PHL: 'Filadélfia', PIK: 'Glasgow Prestwick', PIX: 'Pico', PMI: 'Palma de Maiorca', PMO: 'Palermo', POA: 'Porto Alegre', PRG: 'Praga', PSA: 'Pisa', PUJ: 'Punta Cana', PXO: 'Porto Santo',
+  RAI: 'Praia', RAK: 'Marraquexe', REC: 'Recife', RIX: 'Riga', RNS: 'Rennes', SAW: 'Istambul Sabiha', SDQ: 'Santo Domingo', SFO: 'São Francisco', SID: 'Sal', SMA: 'Santa Maria', SOF: 'Sófia', SSA: 'Salvador', STN: 'Londres Stansted', STR: 'Estugarda', SVQ: 'Sevilha', SXB: 'Estrasburgo',
+  TER: 'Terceira', TFN: 'Tenerife Norte', TFS: 'Tenerife Sul', TLL: 'Tallinn', TLS: 'Toulouse', TLV: 'Telavive', TMS: 'São Tomé', TNG: 'Tânger', TRN: 'Turim', TUN: 'Tunes', VCE: 'Veneza', VCP: 'Campinas', VIE: 'Viena', VLC: 'Valência', VNO: 'Vílnius', VXE: 'São Vicente', WAW: 'Varsóvia', WMI: 'Varsóvia Modlin',
+  YUL: 'Montreal', YYZ: 'Toronto', ZAG: 'Zagreb', ZRH: 'Zurique'
+};
+const AIRCRAFT = {
+  221: 'Airbus A220-100', 223: 'Airbus A220-300', 318: 'Airbus A318', 319: 'Airbus A319', 320: 'Airbus A320', 321: 'Airbus A321', '32A': 'Airbus A320', '32B': 'Airbus A321', '32N': 'Airbus A320neo', '32Q': 'Airbus A321neo',
+  332: 'Airbus A330-200', 333: 'Airbus A330-300', 338: 'Airbus A330-800neo', 339: 'Airbus A330-900neo', 343: 'Airbus A340-300', 346: 'Airbus A340-600', 351: 'Airbus A350-1000', 359: 'Airbus A350-900', 388: 'Airbus A380',
+  738: 'Boeing 737-800', 739: 'Boeing 737-900', '73G': 'Boeing 737-700', '73H': 'Boeing 737-800', '73J': 'Boeing 737-900', '73W': 'Boeing 737-700', '7S8': 'Boeing 737-800', '7M8': 'Boeing 737 MAX 8', '7M9': 'Boeing 737 MAX 9',
+  752: 'Boeing 757-200', '75W': 'Boeing 757-200', 763: 'Boeing 767-300', '76W': 'Boeing 767-300', 764: 'Boeing 767-400', 772: 'Boeing 777-200', '77L': 'Boeing 777-200LR', '77W': 'Boeing 777-300ER', 781: 'Boeing 787-10', 788: 'Boeing 787-8', 789: 'Boeing 787-9',
+  290: 'Embraer E190-E2', 295: 'Embraer E195-E2', E70: 'Embraer E170', E75: 'Embraer E175', E7W: 'Embraer E175', E90: 'Embraer E190', E95: 'Embraer E195',
+  AT4: 'ATR 42', AT7: 'ATR 72', CR7: 'CRJ-700', CR9: 'CRJ-900', CRK: 'CRJ-1000', DH4: 'Dash 8-400'
+};
+
+// Minutos de atraso face ao STD (0 se sair a horas, adiantado ou sem hora nova); conta a passagem da meia-noite
+function delayMinutes(f) {
+  const t = f.atd || f.etd, ok = /^\d{2}:\d{2}$/;
+  if (!ok.test(t) || !ok.test(f.std) || /^CANCEL/.test(f.remarks)) return 0;
+  const mins = v => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
+  const diff = (mins(t) - mins(f.std) + 1440) % 1440;
+  return diff > 720 ? 0 : diff;
+}
+function delayText(min) { return min < 60 ? `+${min} min` : `+${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`; }
+
+let closeTicket = null;
+function showTicket(f, tr) {
+  if (closeTicket) return;
+  selected = f;
+  document.querySelectorAll('#tbody tr.selected').forEach(r => r.classList.remove('selected'));
+  tr.classList.add('selected');
+  const page = document.querySelector('.container');
+  const item = (name, value) => `<div><dt>${name}</dt><dd>${value || '–'}</dd></div>`;
+  const stops = f.place.split(/\s+/).filter(Boolean); // voos com escala trazem mais de um código: "ACC TMS"
+  const stand = String(f.stand || '').trim(), standCls = standClass(stand), late = delayMinutes(f);
+  const overlay = document.createElement('div');
+  overlay.className = 'ticket-scrim';
+  overlay.innerHTML = `<div class="ticket" role="dialog" aria-modal="true" aria-labelledby="ticketTitle" tabindex="-1">
+    <div class="ticket-top">
+      <div class="ticket-head"><h2 id="ticketTitle">${esc(f.fullFlight)}</h2><span class="remarks ${esc(f.remarks).replace(/[^A-Z]/gi, '')}">${esc(f.remarks) || 'SEM ESTADO'}</span></div>
+      <button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+      <div class="ticket-route"><strong>LIS</strong><i></i><svg width="30" height="30" viewBox="3 1 20 20" aria-hidden="true"><path transform="rotate(90 13 11)" d="M13 3c.7 0 1.2.6 1.2 1.4V9l6.3 3.6v1.7l-6.3-1.8v3.8l1.8 1.4V19L13 18.2l-3 .8v-1.3l1.8-1.4v-3.8l-6.3 1.8v-1.7L11.8 9V4.4C11.8 3.6 12.3 3 13 3z" fill="currentColor"/></svg><i></i><strong class="${stops.length > 1 ? 'multi' : ''}">${esc(stops.join(' · ')) || '–'}</strong></div>
+      <div class="ticket-cities"><span>Lisboa</span><span>${esc(stops.map(c => CITIES[c]).filter(Boolean).join(' · '))}</span></div>
+      <dl>${item('STD', esc(f.std))}${item('ETD', esc(f.etd))}${item('ATD', esc(f.atd))}</dl>
+      ${late ? `<p class="ticket-late">${delayText(late)}</p>` : ''}
+    </div>
+    <div class="ticket-stub">
+      <dl>${item('Stand', stand && `<span class="${standCls}"><span>${esc(stand)}</span></span>`)}${item('Gate', esc(f.gate))}</dl>
+      <dl class="ticket-reg">${item('Matrícula', esc(f.registration))}</dl>
+      <p class="ticket-type">${esc(AIRCRAFT[f.eqt] || f.eqt)}</p>
+    </div>
+  </div>`;
+  const onKey = e => { if (e.key === 'Escape') closeTicket(); };
+  closeTicket = () => {
+    closeTicket = null;
+    document.removeEventListener('keydown', onKey);
+    page.inert = false;
+    overlay.classList.add('done');
+    setTimeout(() => overlay.remove(), 260);
+    if (tr.isConnected) tr.focus({ preventScroll: true });
+  };
+  overlay.addEventListener('click', e => { if (closeTicket && (e.target === overlay || e.target.closest('.ticket-close'))) closeTicket(); });
+  document.addEventListener('keydown', onKey);
+  page.inert = true;
+  document.body.appendChild(overlay);
+  overlay.querySelector('.ticket').focus({ preventScroll: true });
+}
 
 // Aviso "Confirma a matrícula do AVIÃO": depois de confirmado, só volta passados 30 minutos fora da app.
 // localStorage guarda a última vez que a app esteve em uso com a matrícula confirmada,
@@ -203,6 +281,7 @@ function isConfirmed() {
 
 function showConfirm() {
   if (document.querySelector('.confirm')) return;
+  if (closeTicket) closeTicket();
   const page = document.querySelector('.container');
   const overlay = document.createElement('div');
   overlay.className = 'confirm';
