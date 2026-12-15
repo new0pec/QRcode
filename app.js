@@ -185,12 +185,21 @@ document.getElementById('filterToggle').addEventListener('change', e => { filter
 document.getElementById('refreshBtn').addEventListener('click', () => loadFlights());
 loadFlights();
 
-// Aviso "Confirma a matrícula do AVIÃO": aparece ao abrir a app e ao voltar passados 30 minutos.
-// Guardado em sessionStorage para não repetir ao trocar entre Chegadas e Partidas.
+// Aviso "Confirma a matrícula do AVIÃO": depois de confirmado, só volta passados 30 minutos fora da app.
+// localStorage guarda a última vez que a app esteve em uso com a matrícula confirmada,
+// por isso fechar e reabrir o link, ou trocar entre Chegadas e Partidas, não volta a perguntar.
 const CONFIRM_AGAIN_MS = 30 * 60 * 1000;
-const confirmMemory = {};
-function confirmGet(key) { try { return sessionStorage.getItem(key); } catch { return confirmMemory[key] || null; } }
-function confirmSet(key, value) { try { sessionStorage.setItem(key, value); } catch { confirmMemory[key] = value; } }
+const CONFIRM_KEY = 'matriculaConfirmada';
+let confirmMemory = 0;
+function confirmStamp() {
+  confirmMemory = Date.now();
+  try { localStorage.setItem(CONFIRM_KEY, confirmMemory); } catch { /* sem armazenamento: vale só nesta página */ }
+}
+function isConfirmed() {
+  let last = confirmMemory;
+  try { last = Math.max(last, Number(localStorage.getItem(CONFIRM_KEY)) || 0); } catch { /* idem */ }
+  return last > 0 && Date.now() - last < CONFIRM_AGAIN_MS;
+}
 
 function showConfirm() {
   if (document.querySelector('.confirm')) return;
@@ -225,7 +234,7 @@ function showConfirm() {
     done = true; pointer = null;
     slide.classList.add('settle', 'ok');
     move(range());
-    confirmSet('matriculaOk', '1');
+    confirmStamp();
     setTimeout(() => { overlay.classList.add('done'); page.inert = false; }, 420);
     setTimeout(() => overlay.remove(), 760);
   };
@@ -246,15 +255,19 @@ function showConfirm() {
 }
 
 function checkConfirm() {
-  const away = Number(confirmGet('matriculaAway')) || 0;
-  if (!confirmGet('matriculaOk') || (away && Date.now() - away >= CONFIRM_AGAIN_MS)) {
-    confirmSet('matriculaOk', '');
-    showConfirm();
+  if (!isConfirmed()) { showConfirm(); return; }
+  confirmStamp();
+  // Já confirmado noutro separador: fecha o aviso que ficou aberto neste
+  const open = document.querySelector('.confirm');
+  if (open && !open.querySelector('.slide.ok')) {
+    open.remove();
+    document.querySelector('.container').inert = false;
   }
-  confirmSet('matriculaAway', '');
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) confirmSet('matriculaAway', Date.now());
-  else checkConfirm();
+  if (!document.hidden) checkConfirm();
+  else if (isConfirmed()) confirmStamp();
 });
+// Enquanto a app está à vista, o tempo fora não conta
+setInterval(() => { if (!document.hidden) checkConfirm(); }, 60 * 1000);
 checkConfirm();
