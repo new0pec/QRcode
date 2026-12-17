@@ -220,6 +220,20 @@ function delayMinutes(f) {
 }
 function delayText(min) { return min < 60 ? `+${min} min` : `+${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`; }
 
+// Ligações ao Flightradar24: com o avião no ar abre o mapa ao vivo; antes disso (ou se cancelado) o voo ainda
+// não existe no mapa, por isso abre a página do avião. Depois de aterrar, o histórico continua a funcionar.
+function radarLinks(f) {
+  const code = v => String(v || '').replace(/[^A-Z0-9]/gi, '');
+  const flight = code(f.fullFlight), reg = code(f.registration).toLowerCase();
+  const link = (cls, path, text) => `<a class="${cls}" href="https://www.flightradar24.com/${path}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+  const icon = '<svg width="24" height="24" viewBox="3 1 20 20" aria-hidden="true"><path transform="rotate(45 13 11)" d="M13 3c.7 0 1.2.6 1.2 1.4V9l6.3 3.6v1.7l-6.3-1.8v3.8l1.8 1.4V19L13 18.2l-3 .8v-1.3l1.8-1.4v-3.8l-6.3 1.8v-1.7L11.8 9V4.4C11.8 3.6 12.3 3 13 3z" fill="currentColor"/></svg>';
+  const plane = `data/aircraft/${reg}`;
+  let links = '';
+  if (/^(DEPARTED|AIRBORNE)/i.test(f.remarks) && flight) links = link('ticket-radar', flight, `${icon}Ver voo ao vivo`) + (reg ? link('ticket-history', plane, 'Histórico do avião') : '');
+  else if (reg) links = link('ticket-radar', plane, `${icon}Ver avião`);
+  return links && `<div class="ticket-links">${links}<small>Abre no Flightradar24</small></div>`;
+}
+
 let closeTicket = null;
 function showTicket(f, tr) {
   if (closeTicket) return;
@@ -245,6 +259,7 @@ function showTicket(f, tr) {
       <dl>${item('Stand', stand && `<span class="${standCls}"><span>${esc(stand)}</span></span>`)}${item('Gate', esc(f.gate))}</dl>
       <dl class="ticket-reg">${item('Matrícula', esc(f.registration))}</dl>
       <p class="ticket-type">${esc(AIRCRAFT[f.eqt] || f.eqt)}</p>
+      ${radarLinks(f)}
     </div>
   </div>`;
   const onKey = e => { if (e.key === 'Escape' && !confirmOpen) closeTicket(); };

@@ -146,6 +146,10 @@ body.dep .ticket .remarks{font-size:.95rem;}
 body.dep .ticket dd .stand-red span,body.dep .ticket dd .stand-green span{min-width:0;padding:0 9px;border-radius:8px;}
 .ticket-late{margin:8px 0 0;font-weight:700;color:var(--support-ink);}
 .ticket-reg dd{font-size:2.6rem;line-height:1.1;letter-spacing:.07em;} .ticket-type{margin:2px 0 0;min-height:1.3em;color:var(--ink-2);}
+.ticket-links{display:flex;flex-direction:column;align-items:center;margin-top:16px;} .ticket-links a{-webkit-tap-highlight-color:transparent;} .ticket-links small{font-size:.85rem;color:var(--ink-2);margin-top:8px;}
+.ticket-radar{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;border-radius:16px;background:#2159E8;color:#fff;font-size:1.2rem;font-weight:700;text-decoration:none;transition:transform .16s ease,background .16s ease;}
+.ticket-radar:active{transform:scale(.97);background:#1A49C4;} .ticket-radar:focus-visible,.ticket-history:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
+.ticket-history{display:flex;align-items:center;min-height:44px;margin-top:4px;padding:0 14px;color:var(--ink);font-weight:600;text-underline-offset:3px;} .ticket-history + small{margin-top:0;}
 @keyframes ticket-fly{from{opacity:0;transform:translateX(-56px);}}
 
 /* Aviso ao abrir: confirmar a matrícula, com deslizador */
@@ -169,4 +173,4 @@ body.dep .ticket dd .stand-red span,body.dep .ticket dd .stand-green span{min-wi
 @keyframes confirm-fade{from{opacity:0;}}
 @keyframes confirm-rise{from{opacity:0;transform:translateY(18px) scale(.97);}}
 @media (max-height:360px){ .confirm-icon{display:none;} .confirm-card{padding-top:16px;} .slide{margin-top:14px;} }
-@media (prefers-reduced-motion:reduce){ .confirm,.confirm-card,.slide *,.ticket-scrim,.ticket,.ticket-route svg{animation:none !important;transition:none !important;} }
+@media (prefers-reduced-motion:reduce){ .confirm,.confirm-card,.slide *,.ticket-scrim,.ticket,.ticket-route svg,.ticket-radar{animation:none !important;transition:none !important;} }
