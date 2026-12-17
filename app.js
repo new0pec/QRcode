@@ -8,10 +8,10 @@ const HIDDEN_STANDS = ['141','142','143','144','145','146','147','114','115','11
 const GREEN_STANDS = ['200','201','202','203','204','205','206','207','208','209'];
 // Origens (chegadas) ou destinos (partidas) escondidos pelo filtro
 const HIDDEN_PLACES = ['YYZ','BOS','IAD','MIA','EWR','LAX','JFK','LHR','DUB','DXB'];
-const COLS = IS_DEP ? 8 : 6;
+const COLS = IS_DEP ? 8 : 7;
 const PLACE_WORD = IS_DEP ? 'destinos' : 'origens';
 
-let allFlights = [], selected = null, filterActive = false, searchTimeout = null;
+let allFlights = [], shownFlights = [], selected = null, filterActive = false, searchTimeout = null;
 
 function applyTheme() {
   const h = new Date().getHours(), day = h >= 7 && h < 19;
@@ -69,6 +69,10 @@ async function loadFlights() {
     }
     const now = new Date(), cutoff = new Date(now.getTime() - 3 * 60 * 60 * 1000);
     allFlights = flights.filter(f => !f.flightTime || f.flightTime >= cutoff);
+    if (tracked && allFlights.length) { // dados novos do voo escolhido; se já saiu da lista, deixa de estar escolhido
+      const fresh = allFlights.find(f => sameFlight(f, tracked));
+      setTracked(fresh && fresh.registration ? fresh : null);
+    }
     renderTable(getFiltered());
     document.getElementById('updated').innerHTML = '<span class="upd-label">Atualizado às </span>' + now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
   } catch (err) {
@@ -91,10 +95,13 @@ function rowHtml(f) {
   const rem = esc(f.remarks), remCls = rem.replace(/[^A-Z]/gi, '');
   const head = `<td><strong>${esc(f.fullFlight)}</strong></td><td>${esc(f.place)}</td><td>${esc(f.registration) || '—'}</td>${standCell(f)}`;
   if (IS_DEP) return head + `<td>${esc(f.gate)}</td><td>${esc(f.std)}</td><td>${esc(f.etd)}</td><td class="remarks ${remCls}">${rem}</td>`;
-  return head + `<td>${esc(f.ata)}</td><td class="remarks ${remCls}">${rem}</td>`;
+  // Sem matrícula não há avião para procurar no mapa
+  const box = `<td class="pick"><label><input type="checkbox" aria-label="Ver ${esc(f.fullFlight)} no mapa"${f.registration ? '' : ' disabled'}${tracked && sameFlight(f, tracked) ? ' checked' : ''}></label></td>`;
+  return box + head + `<td>${esc(f.ata)}</td><td class="remarks ${remCls}">${rem}</td>`;
 }
 
 function renderTable(list) {
+  shownFlights = list || []; // os toques usam a lista que está no ecrã, mesmo com uma pesquisa a meio
   const tbody = document.getElementById('tbody');
   if (!list || list.length === 0) {
     const q = esc(document.getElementById('search').value.trim());
@@ -133,28 +140,26 @@ function showToast(msg, isErr) {
   toastTimer = setTimeout(() => toast.style.display = 'none', isErr ? 3500 : 1500);
 }
 
-// Só nas Chegadas: botão "Mapa ao vivo" com a informação do último voo copiado. Guarda-se no separador porque o
-// iPhone pode recarregar a página ao voltar do busdriverlis.
-const COPIED_KEY = 'vooCopiado';
-let copied = null;
-function setCopied(f) {
+// Só nas Chegadas: a caixa de uma linha escolhe o voo do botão "Mapa ao vivo", um de cada vez. Não interfere com o
+// toque na linha. Guarda-se no separador porque o iPhone pode recarregar a página ao voltar do busdriverlis.
+const TRACKED_KEY = 'vooNoMapa', COPIED_KEY = 'vooCopiado';
+let tracked = null;
+const sameFlight = (a, b) => a.fullFlight === b.fullFlight && a.sta === b.sta && a.place === b.place;
+function setTracked(f) {
   const btn = document.getElementById('mapBtn');
-  if (!btn || !f) return;
-  copied = f;
-  tabSet(COPIED_KEY, JSON.stringify(f));
-  btn.querySelector('.map-flight').textContent = [f.fullFlight, f.registration, f.place].filter(Boolean).join(' · ');
-  btn.hidden = false;
-  document.body.classList.add('has-map');
+  if (!btn) return;
+  tracked = f;
+  tabSet(TRACKED_KEY, f ? JSON.stringify(f) : '');
+  btn.disabled = !f;
+  btn.querySelector('.map-flight').textContent = f ? [f.fullFlight, f.registration, f.place].filter(Boolean).join(' · ') : 'Escolhe um voo na lista';
 }
-function openCopied() {
-  if (!copied) return;
-  // Usa os dados mais recentes desse voo, se ainda estiver na lista
-  const fresh = allFlights.find(f => f.fullFlight === copied.fullFlight && f.sta === copied.sta && f.place === copied.place);
-  if (fresh) setCopied(fresh);
-  showTicket(copied, document.getElementById('mapBtn'));
+function pickRow(box) {
+  const f = shownFlights[parseInt(box.closest('tr').dataset.idx, 10)];
+  document.querySelectorAll('#tbody .pick input').forEach(b => { if (b !== box) b.checked = false; });
+  setTracked(box.checked && f ? f : null);
 }
 
-// Só nas Chegadas: tocar numa linha copia VOO|MATRÍCULA|ORIGEM e abre o busdriverlis; o botão do mapa fica com esse voo
+// Só nas Chegadas: tocar numa linha copia VOO|MATRÍCULA|ORIGEM e abre o busdriverlis
 function selectFlight(f, tr) {
   selected = f;
   document.querySelectorAll('#tbody tr.selected').forEach(r => r.classList.remove('selected'));
@@ -163,7 +168,7 @@ function selectFlight(f, tr) {
   navigator.clipboard.writeText(text)
     .then(() => showToast(`Copiado: ${text}`))
     .catch(() => showToast('Não foi possível copiar. Tenta de novo.', true));
-  setCopied(f);
+  tabSet(COPIED_KEY, JSON.stringify(f)); // a linha continua marcada se a página recarregar
   // Abrir diretamente no gesto do utilizador para o Safari não bloquear
   window.open(ANA_URL, '_blank');
 }
@@ -190,11 +195,12 @@ function doSearch() { clearTimeout(searchTimeout); renderTable(getFiltered()); }
 
 function openRow(tr) {
   if (!tr || !tr.dataset.idx) return;
-  const f = getFiltered()[parseInt(tr.dataset.idx, 10)];
+  const f = shownFlights[parseInt(tr.dataset.idx, 10)];
   if (f) (IS_DEP ? showTicket : selectFlight)(f, tr);
 }
-document.getElementById('tbody').addEventListener('click', e => openRow(e.target.closest('tr')));
-document.getElementById('tbody').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openRow(e.target.closest('tr')); } });
+document.getElementById('tbody').addEventListener('click', e => { if (!e.target.closest('.pick')) openRow(e.target.closest('tr')); });
+document.getElementById('tbody').addEventListener('change', e => { if (e.target.closest('.pick')) pickRow(e.target); });
+document.getElementById('tbody').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.target.closest('.pick')) { e.preventDefault(); openRow(e.target.closest('tr')); } });
 const searchInput = document.getElementById('search');
 searchInput.addEventListener('input', () => {
   searchInput.value = searchInput.value.toUpperCase();
@@ -502,6 +508,6 @@ tabSet(SWITCH_KEY, '');
 if (!switched || tabGet(PENDING_KEY)) showConfirm();
 
 if (!IS_DEP) {
-  document.getElementById('mapBtn').addEventListener('click', openCopied);
-  try { const last = JSON.parse(tabGet(COPIED_KEY)); if (last) { selected = last; setCopied(last); } } catch { /* sem voo copiado */ }
+  document.getElementById('mapBtn').addEventListener('click', e => { if (tracked) showTicket(tracked, e.currentTarget); });
+  try { selected = JSON.parse(tabGet(COPIED_KEY)); setTracked(JSON.parse(tabGet(TRACKED_KEY))); } catch { /* sem voo guardado */ }
 }
