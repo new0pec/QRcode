@@ -322,7 +322,9 @@ function startRadar(box, reg) {
     age.textContent = old ? `Último sinal ${since(secs)}` : secs < 20 ? 'Agora' : since(secs);
   };
   const show = data => {
+    // Só corrige um relógio realmente desacertado: a resposta pode vir da cache, com alguns segundos
     offset = data.now - Date.now();
+    if (Math.abs(offset) < 60 * 1000) offset = 0;
     if (data.found) {
       plane = data;
       const whole = v => Math.round(v).toString().replace(/\B(?=(\d{3})+$)/g, '\u00a0');
