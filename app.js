@@ -169,8 +169,9 @@ function selectFlight(f, tr) {
     .then(() => showToast(`Copiado: ${text}`))
     .catch(() => showToast('Não foi possível copiar. Tenta de novo.', true));
   tabSet(COPIED_KEY, JSON.stringify(f)); // a linha continua marcada se a página recarregar
-  // Abrir diretamente no gesto do utilizador para o Safari não bloquear
-  window.open(ANA_URL, '_blank');
+  // Abrir diretamente no gesto do utilizador para o Safari não bloquear.
+  // O voo vai também no fim do endereço: no Android é daí que o android.user.js o lê
+  window.open(`${ANA_URL}#voo=${encodeURIComponent(text)}`, '_blank');
 }
 
 function getFiltered() {
