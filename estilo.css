@@ -118,9 +118,14 @@ body.dep .stand-red span,body.dep .stand-green span{min-width:2.3em;padding:2px 
 @media (hover:hover){ .support a:hover{background:#FFB940;} }
 .support a:active{background:#E0951A;}
 .toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);
-  color:var(--ink);padding:12px 18px;border-radius:var(--r-md);font-weight:600;display:none;z-index:1000;
+  color:var(--ink);padding:12px 18px;border-radius:var(--r-md);font-weight:600;display:none;z-index:1000;pointer-events:none;
   background:var(--toast);border-color:var(--toast-edge);width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.35;}
 .toast.err{background:var(--toast-err);border-color:var(--toast-err-edge);}
+/* Chegadas: abre o mapa ao vivo do último voo copiado */
+.map-btn{flex-shrink:0;display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin:10px 0 0;padding:6px 16px 6px 10px;border:0;border-radius:var(--r-lg);background:#2159E8;color:#fff;font-family:inherit;text-align:left;cursor:pointer;box-shadow:0 8px 22px rgba(33,89,232,.32);animation:confirm-rise .42s cubic-bezier(.2,.8,.2,1);transition:transform .16s ease,background .16s ease;-webkit-tap-highlight-color:transparent;}
+body.has-map .toast{bottom:calc(154px + env(safe-area-inset-bottom));}
+.map-btn[hidden]{display:none;} .map-btn:active{transform:scale(.98);background:#1A49C4;} .map-btn:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
+.map-icon{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;} .map-label{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2;} .map-label strong{font-size:1.15rem;font-weight:700;} .map-flight{font-size:1rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* Partidas: detalhes do voo em cartão de embarque. Os recortes laterais são transparentes (mask) */
 .ticket-scrim{--notch:11px;position:fixed;inset:0;z-index:90;display:flex;overflow:auto;
   padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
@@ -136,20 +141,31 @@ body.dep .stand-red span,body.dep .stand-green span{min-width:2.3em;padding:2px 
   mask:radial-gradient(circle at 0 0,transparent var(--notch),#000 calc(var(--notch) + .5px)) left/51% 100% no-repeat,radial-gradient(circle at 100% 0,transparent var(--notch),#000 calc(var(--notch) + .5px)) right/51% 100% no-repeat;}
 .ticket-stub::before{content:"";position:absolute;top:-1px;left:20px;right:20px;border-top:2px dashed var(--switch-off);}
 .ticket-head{display:flex;align-items:baseline;gap:10px;min-height:32px;padding-right:44px;} .ticket-head h2{margin:0;font-size:1.5rem;font-weight:700;letter-spacing:.02em;}
-body.dep .ticket .remarks{font-size:.95rem;}
+body .ticket .remarks{font-size:.95rem;} body.dep .ticket .remarks{font-size:.95rem;}
 .ticket-close{position:absolute;right:10px;top:10px;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--track);color:var(--ink);display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent;}
 .ticket-route{display:flex;align-items:center;gap:8px;margin-top:18px;} .ticket-route strong{font-size:2.9rem;font-weight:700;line-height:1;letter-spacing:.01em;white-space:nowrap;} .ticket-route strong.multi{font-size:2rem;}
 .ticket-route i{flex:1;border-top:2px dashed var(--switch-off);} .ticket-route svg{color:var(--amber);flex-shrink:0;animation:ticket-fly .7s cubic-bezier(.2,.8,.2,1);}
 .ticket-cities{display:flex;justify-content:space-between;gap:12px;margin-top:4px;color:var(--ink-2);} .ticket-cities span:last-child{text-align:right;}
 .ticket dl{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin:18px 0 0;} .ticket-stub dl:first-child{margin-top:4px;}
 .ticket dt{font-size:.9rem;color:var(--ink-2);} .ticket dd{margin:1px 0 0;font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums;}
-body.dep .ticket dd .stand-red span,body.dep .ticket dd .stand-green span{min-width:0;padding:0 9px;border-radius:8px;}
+body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .ticket dd .stand-red span,body.dep .ticket dd .stand-green span{min-width:0;padding:0 9px;border-radius:8px;}
 .ticket-late{margin:8px 0 0;font-weight:700;color:var(--support-ink);}
 .ticket-reg dd{font-size:2.6rem;line-height:1.1;letter-spacing:.07em;} .ticket-type{margin:2px 0 0;min-height:1.3em;color:var(--ink-2);}
 .ticket-links{display:flex;flex-direction:column;align-items:center;margin-top:16px;} .ticket-links a{-webkit-tap-highlight-color:transparent;} .ticket-links small{font-size:.85rem;color:var(--ink-2);margin-top:8px;}
 .ticket-radar{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;border-radius:16px;background:#2159E8;color:#fff;font-size:1.2rem;font-weight:700;text-decoration:none;transition:transform .16s ease,background .16s ease;}
 .ticket-radar:active{transform:scale(.97);background:#1A49C4;} .ticket-radar:focus-visible,.ticket-history:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
+.ticket-arr.ticket-reg{grid-auto-columns:auto;justify-content:space-between;} .ticket-arr div:last-child{text-align:right;}
 .ticket-history{display:flex;align-items:center;min-height:44px;margin-top:4px;padding:0 14px;color:var(--ink);font-weight:600;text-underline-offset:3px;} .ticket-history + small{margin-top:0;}
+.radar{margin-top:14px;} .radar-map{position:relative;height:180px;border-radius:16px;overflow:hidden;background:var(--track);}
+.radar-tiles{position:absolute;inset:0;filter:invert(1) grayscale(1) brightness(1.25) sepia(.55) hue-rotate(180deg) saturate(1.7);transition:opacity .3s ease;} :root[data-theme=day] .radar-tiles{filter:saturate(.7);}
+.radar-tiles img{position:absolute;max-width:none;opacity:0;transition:opacity .3s ease;} .radar-tiles img.in{opacity:1;}
+.radar:not([data-state=on]) .radar-tiles{opacity:.4;}
+.radar-plane,.radar-lis{position:absolute;} .radar-plane{width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:rgba(33,89,232,.24);display:flex;align-items:center;justify-content:center;}
+.radar-plane.dot svg{display:none;} .radar-plane.dot::after{content:"";width:16px;height:16px;border-radius:50%;background:#F5A524;border:2px solid #0B1B33;}
+.radar-plane svg{transform:rotate(var(--turn,0deg));fill:#F5A524;stroke:#0B1B33;stroke-width:.9;paint-order:stroke;overflow:visible;} .radar:not([data-state=on]) .radar-plane{display:none;} .radar.old .radar-plane{opacity:.55;}
+.radar-lis{height:0;display:flex;align-items:center;gap:5px;margin-left:-6px;font-size:.85rem;font-weight:700;color:var(--ink);text-shadow:0 0 3px var(--solid),0 0 3px var(--solid),0 0 4px var(--solid);} .radar-lis i{width:12px;height:12px;border-radius:50%;background:#2159E8;border:2px solid #fff;}
+.radar-credit{position:absolute;right:0;bottom:0;padding:2px 8px;border-radius:8px 0 0 0;background:var(--solid);font-size:.72rem;color:var(--ink-2);} .radar-credit a{color:inherit;}
+.radar-info{display:flex;justify-content:space-between;gap:12px;margin:8px 0 0;font-weight:600;font-variant-numeric:tabular-nums;} .radar-age{color:var(--ink-2);white-space:nowrap;} .radar.old .radar-age{color:var(--support-ink);}
 @keyframes ticket-fly{from{opacity:0;transform:translateX(-56px);}}
 
 /* Aviso ao abrir: confirmar a matrícula, com deslizador */
@@ -173,4 +189,4 @@ body.dep .ticket dd .stand-red span,body.dep .ticket dd .stand-green span{min-wi
 @keyframes confirm-fade{from{opacity:0;}}
 @keyframes confirm-rise{from{opacity:0;transform:translateY(18px) scale(.97);}}
 @media (max-height:360px){ .confirm-icon{display:none;} .confirm-card{padding-top:16px;} .slide{margin-top:14px;} }
-@media (prefers-reduced-motion:reduce){ .confirm,.confirm-card,.slide *,.ticket-scrim,.ticket,.ticket-route svg,.ticket-radar{animation:none !important;transition:none !important;} }
+@media (prefers-reduced-motion:reduce){ .confirm,.confirm-card,.slide *,.ticket-scrim,.ticket,.ticket-route svg,.ticket-radar,.map-btn{animation:none !important;transition:none !important;} }

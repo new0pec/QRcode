@@ -1,0 +1,6 @@
+{
+  "name": "qrcode-radar",
+  "private": true,
+  "type": "module",
+  "description": "Ponte entre a app Partidas e os dados ADS-B livres (adsb.fi, adsb.lol)"
+}
