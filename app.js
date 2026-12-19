@@ -533,12 +533,20 @@ function showConfirm() {
     move(range());
     confirmOpen = false;
     tabSet(PENDING_KEY, '');
-    setTimeout(() => {
-      overlay.classList.add('done');
-      if (confirmOpen) return;
-      page.inert = !!closeTicket;
-      if (ticket) { ticket.inert = false; ticket.querySelector('.ticket').focus({ preventScroll: true }); }
-    }, 420);
+    // A página fica logo utilizável: o aviso continua visível com o visto e desvanece, mas já não apanha toques.
+    // Antes bloqueava durante 0,4 s e o primeiro toque (por exemplo em "Partidas") perdia-se.
+    overlay.style.pointerEvents = 'none';
+    page.inert = !!closeTicket;
+    if (ticket) { ticket.inert = false; ticket.querySelector('.ticket').focus({ preventScroll: true }); }
+    // O clique que o próprio gesto de deslizar gera não pode cair na linha que está por baixo da barra
+    const bar = slide.getBoundingClientRect(), until = Date.now() + 600;
+    const guard = e => {
+      if (Date.now() > until) return document.removeEventListener('click', guard, true);
+      if (e.detail && e.clientX >= bar.left - 24 && e.clientX <= bar.right + 24 && e.clientY >= bar.top - 24 && e.clientY <= bar.bottom + 24) { e.preventDefault(); e.stopPropagation(); }
+    };
+    document.addEventListener('click', guard, true);
+    setTimeout(() => document.removeEventListener('click', guard, true), 650);
+    setTimeout(() => overlay.classList.add('done'), 420);
     setTimeout(() => overlay.remove(), 760);
   };
   knob.addEventListener('pointerdown', e => {
