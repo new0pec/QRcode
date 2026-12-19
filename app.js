@@ -249,7 +249,7 @@ function delayMinutes(f) {
 }
 function delayText(min) { return min < 60 ? `+${min} min` : `+${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`; }
 
-// Ligações ao Flightradar24: com o avião no ar abre o mapa ao vivo; antes disso (ou se cancelado) o voo ainda
+// Ligações ao Flightradar24 e ao FlightAware. Flightradar24: com o avião no ar abre o mapa ao vivo; antes disso (ou se cancelado) o voo ainda
 // não existe no mapa, por isso abre a página do avião. Depois de aterrar, o histórico continua a funcionar.
 function radarLinks(f) {
   const code = v => String(v || '').replace(/[^A-Z0-9]/gi, '');
@@ -261,7 +261,10 @@ function radarLinks(f) {
   const flying = IS_DEP ? /^(DEPARTED|AIRBORNE)/i.test(f.remarks) : !/^(ARRIVED|LANDED|CANCEL)/i.test(f.remarks);
   if (flying && flight) links = link('ticket-radar', flight, `${icon}Ver voo ao vivo`) + (reg ? link('ticket-history', plane, 'Histórico do avião') : '');
   else if (reg) links = link('ticket-radar', plane, `${icon}Ver avião`);
-  return links && `<div class="ticket-links">${links}<small>Abre no Flightradar24</small></div>`;
+  // FlightAware pela matrícula: mostra o voo atual do avião, também sobre o oceano. Pelo código IATA (TP941) não encontra o voo.
+  const aware = reg ? `<a class="ticket-aware" href="https://www.flightaware.com/live/flight/${reg.toUpperCase()}" target="_blank" rel="noopener noreferrer">Ver no FlightAware</a>` : '';
+  if (!links && !aware) return '';
+  return `<div class="ticket-links">${links && `${links}<small>Abre no Flightradar24</small>`}${aware}</div>`;
 }
 
 // Só nas Chegadas: mapa pequeno com a posição real do avião. Os mosaicos são do OpenStreetMap e a posição vem dos recetores ADS-B

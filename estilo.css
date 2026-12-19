@@ -171,6 +171,8 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .ticket-radar{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;border-radius:16px;background:#2159E8;color:#fff;font-size:1.2rem;font-weight:700;text-decoration:none;transition:transform .16s ease,background .16s ease;}
 .ticket-radar:active{transform:scale(.97);background:#1A49C4;} .ticket-radar:focus-visible,.ticket-history:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
 .ticket-arr.ticket-reg{grid-auto-columns:auto;justify-content:space-between;} .ticket-arr div:last-child{text-align:right;}
+.ticket-aware{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin-top:12px;border-radius:16px;border:2px solid var(--track);color:var(--ink);font-size:1.05rem;font-weight:700;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,background .16s ease;}
+.ticket-aware:active{transform:scale(.97);background:var(--track);} .ticket-aware:focus-visible{outline:3px solid var(--amber);outline-offset:2px;} .ticket-aware:first-child{margin-top:0;}
 .ticket-history{display:flex;align-items:center;min-height:44px;margin-top:4px;padding:0 14px;color:var(--ink);font-weight:600;text-underline-offset:3px;} .ticket-history + small{margin-top:0;}
 .radar{margin-top:14px;} .radar-map{position:relative;height:180px;border-radius:16px;overflow:hidden;background:var(--track);}
 .radar-tiles{position:absolute;inset:0;filter:invert(1) grayscale(1) brightness(1.25) sepia(.55) hue-rotate(180deg) saturate(1.7);transition:opacity .3s ease;} :root[data-theme=day] .radar-tiles{filter:saturate(.7);}
@@ -205,4 +207,4 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 @keyframes confirm-fade{from{opacity:0;}}
 @keyframes confirm-rise{from{opacity:0;transform:translateY(18px) scale(.97);}}
 @media (max-height:360px){ .confirm-icon{display:none;} .confirm-card{padding-top:16px;} .slide{margin-top:14px;} }
-@media (prefers-reduced-motion:reduce){ .confirm,.confirm-card,.slide *,.ticket-scrim,.ticket,.ticket-route svg,.ticket-radar,.map-btn,.map-btn > svg,.pick input,.pick input::after{animation:none !important;transition:none !important;} }
+@media (prefers-reduced-motion:reduce){ .confirm,.confirm-card,.slide *,.ticket-scrim,.ticket,.ticket-route svg,.ticket-radar,.ticket-aware,.map-btn,.map-btn > svg,.pick input,.pick input::after{animation:none !important;transition:none !important;} }
