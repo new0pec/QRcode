@@ -276,7 +276,9 @@ const SOURCE_URL = { 'adsb.fi': 'https://adsb.fi', 'adsb.lol': 'https://adsb.lol
 function startRadar(box, reg) {
   const $ = s => box.querySelector(s);
   const map = $('.radar-map'), tiles = $('.radar-tiles'), planeEl = $('.radar-plane'), lisEl = $('.radar-lis'), text = $('.radar-text'), age = $('.radar-age'), source = $('.radar-source');
-  let view = null, plane = null, stopped = false, timer = null, busy = false, askedAt = 0, offset = 0;
+  // manual: o utilizador mexeu no mapa (dedos ou roda) e o enquadramento automático fica parado até tocar em "Auto"
+  let view = null, plane = null, stopped = false, timer = null, busy = false, askedAt = 0, offset = 0, manual = false;
+  const shown = new Map(); // mosaicos no ecrã, por "nível/x/y", para não piscarem ao arrastar
   const world = z => TILE * 2 ** z;
   const project = (p, z) => {
     const s = Math.sin(p.lat * Math.PI / 180);
@@ -300,29 +302,48 @@ function startRadar(box, reg) {
     if (!atLis) for (z = 13; z > 1 && (gap(z).x > w - 110 || gap(z).y > h - 90); z--);
     return { z, atLis };
   };
+  // Desenha os mosaicos para view.z, que pode ter casas decimais (a meio de um gesto): usa o nível inteiro mais próximo,
+  // esticado. Os do nível anterior ficam por baixo até os novos chegarem, para o mapa não ficar vazio ao aproximar.
+  const render = () => {
+    const w = map.clientWidth, h = map.clientHeight, level = Math.round(view.z), n = 2 ** level;
+    const size = l => TILE * 2 ** (view.z - l), current = new Set();
+    let ready = true;
+    for (let ty = Math.floor(view.y / size(level)); ty * size(level) < view.y + h; ty++) for (let tx = Math.floor(view.x / size(level)); tx * size(level) < view.x + w; tx++) {
+      if (ty < 0 || ty >= n) continue;
+      const key = `${level}/${tx}/${ty}`;
+      let img = shown.get(key);
+      if (!img) {
+        img = new Image();
+        img.alt = ''; img.draggable = false;
+        Object.assign(img.dataset, { l: level, x: tx, y: ty });
+        img.onload = () => { img.classList.add('in'); if (!stopped) render(); };
+        img.src = `https://tile.openstreetmap.org/${level}/${((tx % n) + n) % n}/${ty}.png`;
+        shown.set(key, img); tiles.append(img);
+      }
+      current.add(key);
+      ready = ready && img.classList.contains('in');
+    }
+    for (const [key, img] of shown) {
+      const l = Number(img.dataset.l), s = size(l), left = img.dataset.x * s - view.x, top = img.dataset.y * s - view.y;
+      const away = left > w || top > h || left + s < 0 || top + s < 0;
+      if (!current.has(key) && (ready || away || Math.abs(l - level) > 2)) { img.remove(); shown.delete(key); continue; }
+      img.style.cssText = `left:${left}px;top:${top}px;width:${s}px;height:${s}px;z-index:${current.has(key) ? 1 : 0}`;
+    }
+    put(lisEl, LIS);
+    if (plane) put(planeEl, place());
+  };
   const frame = p => {
     const w = map.clientWidth, h = map.clientHeight, { z, atLis } = p ? fit(p) : { z: 8, atLis: false };
     const a = project(p || LIS, z), b = atLis ? a : project(LIS, z);
     view = { z, x: Math.round((a.x + b.x) / 2 - w / 2), y: Math.round((a.y + b.y) / 2 - h / 2), w, atLis, seen: !!p };
-    const next = document.createDocumentFragment(), n = 2 ** z;
-    for (let ty = Math.floor(view.y / TILE); ty * TILE < view.y + h; ty++) for (let tx = Math.floor(view.x / TILE); tx * TILE < view.x + w; tx++) {
-      if (ty < 0 || ty >= n) continue;
-      const img = new Image(TILE, TILE);
-      img.alt = ''; img.draggable = false;
-      img.onload = () => img.classList.add('in');
-      img.style.left = `${tx * TILE - view.x}px`; img.style.top = `${ty * TILE - view.y}px`;
-      img.src = `https://tile.openstreetmap.org/${z}/${((tx % n) + n) % n}/${ty}.png`;
-      next.append(img);
-    }
-    tiles.replaceChildren(next);
-    put(lisEl, LIS);
+    render();
   };
   const since = secs => secs < 60 ? `há ${Math.round(secs)} s` : `há ${Math.floor(secs / 60)} min`;
   const draw = () => {
     if (!plane) return;
     const p = place(), q = onMap(p), want = fit(p);
     // Volta a enquadrar na primeira posição, quando o avião se aproxima do aeroporto ou quando chega à margem
-    if (!view.seen || want.atLis !== view.atLis || want.z > view.z + 1 || view.w !== map.clientWidth || q.x < 26 || q.y < 26 || q.x > map.clientWidth - 26 || q.y > map.clientHeight - 40) frame(p);
+    if (!manual && (!view.seen || want.atLis !== view.atLis || want.z > view.z + 1 || view.w !== map.clientWidth || q.x < 26 || q.y < 26 || q.x > map.clientWidth - 26 || q.y > map.clientHeight - 40)) frame(p);
     put(planeEl, p);
     // Sem rumo conhecido mostra um ponto, para não apontar o avião para o lado errado
     planeEl.classList.toggle('dot', plane.track === null);
@@ -358,6 +379,56 @@ function startRadar(box, reg) {
     }
     clearTimeout(limit); busy = false;
   };
+  // Gestos: um dedo arrasta, dois dedos aproximam ou afastam à volta do meio dos dedos; no computador, a roda do rato
+  const MIN_Z = 2, MAX_Z = 17, fingers = new Map();
+  let last = null, travel = 0;
+  const here = e => { const r = map.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const sample = () => {
+    const a = [...fingers.values()], mid = { x: a.reduce((t, q) => t + q.x, 0) / a.length, y: a.reduce((t, q) => t + q.y, 0) / a.length };
+    return { mid, count: a.length, dist: a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0 };
+  };
+  const zoomAt = (z, at) => {
+    z = Math.max(MIN_Z, Math.min(MAX_Z, z));
+    const k = 2 ** (z - view.z);
+    view.x = (view.x + at.x) * k - at.x; view.y = (view.y + at.y) * k - at.y; view.z = z;
+  };
+  const keepInside = () => { const h = map.clientHeight; view.y = Math.max(-h / 2, Math.min(world(view.z) - h / 2, view.y)); };
+  const takeOver = () => { if (!manual) { manual = true; box.classList.add('manual'); } };
+  map.addEventListener('pointerdown', e => {
+    if (!view || e.target.closest('a,button') || fingers.size >= 2) return;
+    try { map.setPointerCapture(e.pointerId); } catch { /* sem captura o gesto continua dentro do mapa */ }
+    fingers.set(e.pointerId, here(e));
+    last = sample(); travel = 0;
+  });
+  map.addEventListener('pointermove', e => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, here(e));
+    const now = sample();
+    if (now.count !== last.count) { last = now; return; }
+    const dx = now.mid.x - last.mid.x, dy = now.mid.y - last.mid.y, pinch = now.count > 1 && last.dist > 0 ? now.dist / last.dist : 1;
+    travel += Math.abs(dx) + Math.abs(dy) + Math.abs(now.dist - last.dist);
+    if (travel < 6 && !manual) return; // um toque com o dedo a tremer não desliga o automático
+    takeOver();
+    view.x -= dx; view.y -= dy;
+    if (pinch !== 1) zoomAt(view.z + Math.log2(pinch), now.mid);
+    keepInside(); last = now; render();
+  });
+  const lift = e => { fingers.delete(e.pointerId); last = fingers.size ? sample() : null; };
+  map.addEventListener('pointerup', lift);
+  map.addEventListener('pointercancel', lift);
+  map.addEventListener('wheel', e => {
+    if (!view) return;
+    e.preventDefault(); takeOver();
+    zoomAt(view.z - e.deltaY * (e.deltaMode ? .05 : .002), here(e));
+    keepInside(); render();
+  }, { passive: false });
+  // No iPhone, impede que o gesto faça zoom à página inteira ou desloque o cartão
+  ['touchmove', 'gesturestart', 'gesturechange'].forEach(type => map.addEventListener(type, e => e.preventDefault(), { passive: false }));
+  $('.radar-auto').addEventListener('click', () => {
+    manual = false; box.classList.remove('manual');
+    frame(plane ? place() : null);
+  });
+
   text.textContent = 'A localizar o avião…';
   frame(null);
   ask();
@@ -367,6 +438,7 @@ function startRadar(box, reg) {
 const radarBox = `<div class="radar" data-state="wait">
   <div class="radar-map"><div class="radar-tiles"></div><span class="radar-lis"><i></i>LIS</span>
     <span class="radar-plane"><svg width="34" height="34" viewBox="3 1 20 20" aria-hidden="true"><path d="M13 3c.7 0 1.2.6 1.2 1.4V9l6.3 3.6v1.7l-6.3-1.8v3.8l1.8 1.4V19L13 18.2l-3 .8v-1.3l1.8-1.4v-3.8l-6.3 1.8v-1.7L11.8 9V4.4C11.8 3.6 12.3 3 13 3z"/></svg></span>
+    <button type="button" class="radar-auto" aria-label="Voltar a mostrar o avião e Lisboa"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><path d="M8 .8v2.6M8 12.6v2.6M.8 8h2.6M12.6 8h2.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Auto</button>
     <small class="radar-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> <a class="radar-source" target="_blank" rel="noopener" hidden></a></small></div>
   <p class="radar-info"><span class="radar-text" aria-live="polite"></span><span class="radar-age"></span></p>
 </div>`;

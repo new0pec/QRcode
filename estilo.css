@@ -174,7 +174,10 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .ticket-aware{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;margin-top:12px;border-radius:16px;border:2px solid var(--track);color:var(--ink);font-size:1.05rem;font-weight:700;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,background .16s ease;}
 .ticket-aware:active{transform:scale(.97);background:var(--track);} .ticket-aware:focus-visible{outline:3px solid var(--amber);outline-offset:2px;} .ticket-aware:first-child{margin-top:0;}
 .ticket-history{display:flex;align-items:center;min-height:44px;margin-top:4px;padding:0 14px;color:var(--ink);font-weight:600;text-underline-offset:3px;} .ticket-history + small{margin-top:0;}
-.radar{margin-top:14px;} .radar-map{position:relative;height:180px;border-radius:16px;overflow:hidden;background:var(--track);}
+.radar{margin-top:14px;} .radar-map{position:relative;height:180px;border-radius:16px;overflow:hidden;background:var(--track);touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+.radar-map:active{cursor:grabbing;} .radar-plane,.radar-lis,.radar-credit,.radar-auto{z-index:2;}
+.radar-auto{position:absolute;top:8px;right:8px;display:none;align-items:center;gap:6px;min-height:34px;padding:0 12px 0 10px;border:0;border-radius:17px;background:var(--solid);color:var(--ink);font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);-webkit-tap-highlight-color:transparent;animation:confirm-fade .2s ease-out;}
+.radar-auto::before{content:"";position:absolute;inset:-6px;} .radar.manual .radar-auto{display:flex;} .radar-auto:active{transform:scale(.95);} .radar-auto:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
 .radar-tiles{position:absolute;inset:0;filter:invert(1) grayscale(1) brightness(1.25) sepia(.55) hue-rotate(180deg) saturate(1.7);transition:opacity .3s ease;} :root[data-theme=day] .radar-tiles{filter:saturate(.7);}
 .radar-tiles img{position:absolute;max-width:none;opacity:0;transition:opacity .3s ease;} .radar-tiles img.in{opacity:1;}
 .radar:not([data-state=on]) .radar-tiles{opacity:.4;}
@@ -207,4 +210,4 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 @keyframes confirm-fade{from{opacity:0;}}
 @keyframes confirm-rise{from{opacity:0;transform:translateY(18px) scale(.97);}}
 @media (max-height:360px){ .confirm-icon{display:none;} .confirm-card{padding-top:16px;} .slide{margin-top:14px;} }
-@media (prefers-reduced-motion:reduce){ .confirm,.confirm-card,.slide *,.ticket-scrim,.ticket,.ticket-route svg,.ticket-radar,.ticket-aware,.map-btn,.map-btn > svg,.pick input,.pick input::after{animation:none !important;transition:none !important;} }
+@media (prefers-reduced-motion:reduce){ .confirm,.confirm-card,.slide *,.ticket-scrim,.ticket,.ticket-route svg,.ticket-radar,.ticket-aware,.radar-auto,.map-btn,.map-btn > svg,.pick input,.pick input::after{animation:none !important;transition:none !important;} }
