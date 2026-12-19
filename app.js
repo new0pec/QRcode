@@ -460,9 +460,9 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
       ${late ? `<p class="ticket-late">${delayText(late)}</p>` : ''}
     </div>
     <div class="ticket-stub">
-      ${IS_DEP ? `<dl>${item('Stand', standHtml)}${item('Gate', esc(f.gate))}</dl>
-      <dl class="ticket-reg">${item('Matrícula', esc(f.registration))}</dl>` : `<dl class="ticket-reg ticket-arr">${item('Matrícula', esc(f.registration))}${item('Stand', standHtml)}</dl>`}
-      <p class="ticket-type">${esc(AIRCRAFT[f.eqt] || f.eqt)}</p>
+      ${IS_DEP ? `<dl class="ticket-dep">${item('Gate', esc(f.gate))}${item('Stand', standHtml)}</dl>
+      <dl class="ticket-reg ticket-dep-reg">${item('Matrícula', esc(f.registration))}</dl>` : `<dl class="ticket-reg ticket-arr">${item('Matrícula', esc(f.registration))}${item('Stand', standHtml)}</dl>`}
+      <p class="ticket-type${IS_DEP ? ' ticket-dep-type' : ''}">${esc(AIRCRAFT[f.eqt] || f.eqt)}</p>
       ${radarLinks(f)}
     </div>
   </div>`;
