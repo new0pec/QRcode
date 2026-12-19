@@ -177,20 +177,34 @@ function selectFlight(f, tr) {
 function getFiltered() {
   let list = allFlights;
   if (filterActive) list = list.filter(f => !HIDDEN_STANDS.includes(String(f.stand || '').trim()) && !HIDDEN_PLACES.includes(String(f.place || '').trim().toUpperCase()));
-  const q = (document.getElementById('search').value || '').toUpperCase().trim();
+  const q = plain(document.getElementById('search').value);
   if (!q) return list;
-  // Com exatamente 3 caracteres: fim da matrícula, origem/destino ou voo
+  // Campos de cada voo: códigos (voo, origem/destino, matrícula, stand, gate) e nomes das cidades, sem acentos
+  const fields = f => {
+    const codes = String(f.place || '').toUpperCase().split(/\s+/).filter(Boolean);
+    return { flight: plain(f.fullFlight), codes, reg: plain(f.registration), stand: plain(f.stand), gate: plain(f.gate),
+      remarks: plain(f.remarks), cities: codes.map(c => plain(CITIES[c])).filter(Boolean) };
+  };
+  const cityStarts = v => v.cities.some(c => c.split(/[\s-]+/).some(w => w.startsWith(q)) || c.startsWith(q));
+  // Com exatamente 3 caracteres: só os voos que batem (fim da matrícula, origem/destino, voo, stand, gate ou cidade)
   if (q.length === 3) {
-    return list.filter(f => (f.registration || '').toUpperCase().slice(-3) === q || (f.place || '').toUpperCase() === q || (f.fullFlight || '').toUpperCase().includes(q));
+    return list.filter(f => {
+      const v = fields(f);
+      return v.reg.slice(-3) === q || v.codes.includes(q) || v.flight.includes(q) || v.stand === q || v.gate === q || cityStarts(v);
+    });
   }
-  // Outras pesquisas: resultados no topo
-  const matches = [], others = [];
+  // Outras pesquisas: primeiro o que bate certo (stand 12, gate 12, voo, matrícula, cidade), depois o que contém o texto, depois o resto
+  const exact = [], partial = [], others = [];
   list.forEach(f => {
-    const hay = [f.fullFlight, f.place, f.registration, f.remarks, f.gate].map(v => (v || '').toUpperCase());
-    (hay.some(v => v.includes(q)) ? matches : others).push(f);
+    const v = fields(f);
+    const same = [v.flight, v.reg, v.stand, v.gate, ...v.codes].includes(q) || cityStarts(v);
+    const part = [v.flight, v.reg, v.stand, v.gate, v.remarks, ...v.codes, ...v.cities].some(x => x.includes(q));
+    (same ? exact : part ? partial : others).push(f);
   });
-  return [...matches, ...others];
+  return [...exact, ...partial, ...others];
 }
+// Maiúsculas e sem acentos, para "Bogotá" e "BOGOTA" serem iguais
+function plain(v) { return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim(); }
 
 function doSearch() { clearTimeout(searchTimeout); renderTable(getFiltered()); }
 
@@ -432,6 +446,15 @@ const radarBox = `<div class="radar" data-state="wait">
   <p class="radar-info"><span class="radar-text" aria-live="polite"></span><span class="radar-age"></span></p>
 </div>`;
 
+// Não se usa "inert" para bloquear a página por baixo dos avisos: no iPhone (Safari) uma zona que foi inert pode
+// continuar a ignorar o primeiro toque depois de voltar ao normal (bug 259684 do WebKit). Os avisos cobrem o ecrã
+// todo, por isso os toques já não passam; aqui só se esconde a página aos leitores de ecrã e se segura o foco.
+function hideFromReaders(el, on) { if (on) el.setAttribute('aria-hidden', 'true'); else el.removeAttribute('aria-hidden'); }
+document.addEventListener('focusin', e => {
+  const top = confirmOpen ? [...document.querySelectorAll('.confirm .confirm-card')].pop() : closeTicket ? document.querySelector('.ticket-scrim:not(.done) .ticket') : null;
+  if (top && !top.contains(e.target)) top.focus({ preventScroll: true });
+});
+
 let closeTicket = null;
 function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou botão), que recebe o foco ao fechar
   if (closeTicket) return;
@@ -472,14 +495,14 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
     closeTicket = null;
     stopRadar();
     document.removeEventListener('keydown', onKey);
-    page.inert = false;
+    hideFromReaders(page, false);
     overlay.classList.add('done');
     setTimeout(() => overlay.remove(), 260);
     if (tr.isConnected) tr.focus({ preventScroll: true });
   };
   overlay.addEventListener('click', e => { if (closeTicket && (e.target === overlay || e.target.closest('.ticket-close'))) closeTicket(); });
   document.addEventListener('keydown', onKey);
-  page.inert = true;
+  hideFromReaders(page, true);
   document.body.appendChild(overlay);
   overlay.querySelector('.ticket').focus({ preventScroll: true });
   if (radar) stopRadar = startRadar(overlay.querySelector('.radar'), f.registration);
@@ -500,7 +523,7 @@ function showConfirm() {
   const page = document.querySelector('.container');
   // Um cartão de embarque aberto fica por baixo, bloqueado, e volta depois de confirmar
   const ticket = document.querySelector('.ticket-scrim:not(.done)');
-  if (ticket) ticket.inert = true;
+  if (ticket) hideFromReaders(ticket, true);
   const overlay = document.createElement('div');
   overlay.className = 'confirm';
   overlay.innerHTML = `<div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" tabindex="-1">
@@ -536,8 +559,8 @@ function showConfirm() {
     // A página fica logo utilizável: o aviso continua visível com o visto e desvanece, mas já não apanha toques.
     // Antes bloqueava durante 0,4 s e o primeiro toque (por exemplo em "Partidas") perdia-se.
     overlay.style.pointerEvents = 'none';
-    page.inert = !!closeTicket;
-    if (ticket) { ticket.inert = false; ticket.querySelector('.ticket').focus({ preventScroll: true }); }
+    hideFromReaders(page, !!closeTicket);
+    if (ticket) { hideFromReaders(ticket, false); ticket.querySelector('.ticket').focus({ preventScroll: true }); }
     // O clique que o próprio gesto de deslizar gera não pode cair na linha que está por baixo da barra
     const bar = slide.getBoundingClientRect(), until = Date.now() + 600;
     const guard = e => {
@@ -560,7 +583,7 @@ function showConfirm() {
   knob.addEventListener('pointercancel', e => { if (e.pointerId === pointer) release(); });
   // Teclado e leitores de ecrã: um toque normal (detail > 0) não confirma
   knob.addEventListener('click', e => { if (e.detail === 0) confirm(); });
-  page.inert = true;
+  hideFromReaders(page, true);
   document.body.appendChild(overlay);
   overlay.querySelector('.confirm-card').focus({ preventScroll: true });
 }
