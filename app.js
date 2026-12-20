@@ -12,6 +12,8 @@ const COLS = IS_DEP ? 8 : 7;
 const PLACE_WORD = IS_DEP ? 'destinos' : 'origens';
 
 let allFlights = [], shownFlights = [], selected = null, filterActive = false, searchTimeout = null;
+// Chegadas: o interruptor ao lado de Atualizar deixa gerar o QR code fora do stand (desligado sempre que a página abre)
+let offStandOK = false;
 
 function applyTheme() {
   const h = new Date().getHours(), day = h >= 7 && h < 19;
@@ -225,7 +227,11 @@ searchInput.addEventListener('input', () => {
 });
 searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); searchInput.blur(); } });
 document.getElementById('clearBtn').addEventListener('click', () => { searchInput.value = ''; doSearch(); searchInput.focus(); });
-document.getElementById('filterToggle').addEventListener('change', e => { filterActive = e.target.checked; doSearch(); });
+document.getElementById('filterToggle').addEventListener('change', e => {
+  if (IS_DEP) { filterActive = e.target.checked; doSearch(); return; }
+  offStandOK = e.target.checked;
+  showToast(offStandOK ? 'QR code fora do stand: permitido' : 'QR code só no stand');
+});
 document.getElementById('refreshBtn').addEventListener('click', () => loadFlights());
 loadFlights();
 
@@ -659,14 +665,15 @@ function showStandCheck(f, tr) {
     m.render();
   };
   // ok: estás no stand (botão verde); locked: longe do stand, bloqueado até lá chegares; gps: GPS fraco,
-  // bloqueado até a posição ficar precisa; o resto (sem stand, sem posição, sem localização): botão normal
+  // bloqueado até a posição ficar precisa; free: interruptor ligado, deixa continuar fora do stand; o resto (sem stand, sem posição, sem localização): botão normal
   const say = (kind, title, detail, button) => {
+    if (offStandOK && (button === 'locked' || button === 'gps')) button = 'free';
     state.dataset.state = kind === 'away' ? 'near' : kind;
     $('.park-title').textContent = title;
     $('.park-detail').textContent = detail;
     go.dataset.kind = button;
     go.disabled = button === 'locked' || button === 'gps';
-    go.textContent = button === 'locked' ? 'Vai para o stand para gerar o QR code!' : button === 'gps' ? 'À espera de GPS preciso…' : 'Continuar para o QR code';
+    go.textContent = button === 'locked' ? 'Vai para o stand para gerar o QR code!' : button === 'gps' ? 'À espera de GPS preciso…' : button === 'free' ? 'Continuar fora do stand' : 'Continuar para o QR code';
   };
   const update = () => {
     if (!spot) return;
