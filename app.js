@@ -270,45 +270,28 @@ function radarLinks(f) {
   return reg ? `<div class="ticket-links"><a class="ticket-aware" href="https://www.flightaware.com/live/flight/${reg}" target="_blank" rel="noopener noreferrer">Ver no FlightAware</a></div>` : '';
 }
 
-// Só nas Chegadas: mapa pequeno com a posição real do avião. Os mosaicos são do OpenStreetMap e a posição vem dos recetores ADS-B
-// (adsb.fi e adsb.lol) através da função em radar/api/posicao.js. Devolve a função que o desliga.
-const RADAR_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/api/posicao' : 'https://qrcode-radar.vercel.app/api/posicao';
-const LIS = { lat: 38.7742, lon: -9.1342 };
-const RADAR_EVERY = 15 * 1000, TILE = 128; // mosaicos de 256 px mostrados a 128 para ficarem nítidos no iPhone
-const SOURCE_URL = { 'adsb.fi': 'https://adsb.fi', 'adsb.lol': 'https://adsb.lol' };
-function startRadar(box, reg) {
-  const $ = s => box.querySelector(s);
-  const map = $('.radar-map'), tiles = $('.radar-tiles'), planeEl = $('.radar-plane'), lisEl = $('.radar-lis'), text = $('.radar-text'), age = $('.radar-age'), source = $('.radar-source');
-  // manual: o utilizador mexeu no mapa (dedos ou roda) e o enquadramento automático fica parado até tocar em "Auto"
-  let view = null, plane = null, stopped = false, timer = null, busy = false, askedAt = 0, offset = 0, manual = false;
+// Mapa de mosaicos do OpenStreetMap com gestos: um dedo arrasta, dois dedos aproximam ou afastam, a roda do rato faz zoom.
+// Usado pelo radar das Chegadas e pelo mapa das zonas para estacionar. view = { z, x, y } (z pode ter casas decimais).
+// manual: o utilizador mexeu no mapa e o enquadramento automático fica parado até tocar em "Auto".
+const TILE = 128, TILE_LEVEL_MAX = 19; // mosaicos de 256 px mostrados a 128 para ficarem nítidos no iPhone; o OSM vai até ao nível 19
+function tileMap(map, tiles, { maxZ = 17, onDraw = () => {}, onTakeOver = () => {} } = {}) {
+  const m = { view: null, manual: false, stopped: false };
   const shown = new Map(); // mosaicos no ecrã, por "nível/x/y", para não piscarem ao arrastar
   const world = z => TILE * 2 ** z;
-  const project = (p, z) => {
+  m.world = world;
+  m.project = (p, z) => {
     const s = Math.sin(p.lat * Math.PI / 180);
     return { x: (p.lon + 180) / 360 * world(z), y: (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * world(z) };
   };
-  const onMap = p => { const q = project(p, view.z); return { x: q.x - view.x, y: q.y - view.y }; };
-  const put = (el, p) => { const q = onMap(p); el.style.left = `${q.x}px`; el.style.top = `${q.y}px`; };
-  // Entre duas leituras o avião avança com a velocidade e o rumo reais, no máximo durante um minuto
-  const place = () => {
-    const secs = Math.max(0, Math.min(60, (Date.now() + offset - plane.at) / 1000));
-    if (plane.ground || plane.track === null || !plane.speed) return plane;
-    const far = plane.speed * secs / 3600 / 60, rad = plane.track * Math.PI / 180;
-    return { lat: plane.lat + far * Math.cos(rad), lon: plane.lon + far * Math.sin(rad) / Math.cos(plane.lat * Math.PI / 180) };
-  };
-  // Enquadra o avião e Lisboa; se estiver no aeroporto aproxima até se ver a placa
-  const fit = p => {
-    const w = map.clientWidth, h = map.clientHeight;
-    const gap = z => { const a = project(p, z), b = project(LIS, z); return { x: Math.abs(a.x - b.x), y: Math.abs(a.y - b.y) }; };
-    const atLis = Math.hypot(gap(15).x, gap(15).y) < 450; // a cerca de 3 km: é o próprio aeroporto
-    let z = 15;
-    if (!atLis) for (z = 13; z > 1 && (gap(z).x > w - 110 || gap(z).y > h - 90); z--);
-    return { z, atLis };
-  };
-  // Desenha os mosaicos para view.z, que pode ter casas decimais (a meio de um gesto): usa o nível inteiro mais próximo,
-  // esticado. Os do nível anterior ficam por baixo até os novos chegarem, para o mapa não ficar vazio ao aproximar.
-  const render = () => {
-    const w = map.clientWidth, h = map.clientHeight, level = Math.round(view.z), n = 2 ** level;
+  m.onMap = p => { const q = m.project(p, m.view.z); return { x: q.x - m.view.x, y: q.y - m.view.y }; };
+  m.put = (el, p) => { const q = m.onMap(p); el.style.left = `${q.x}px`; el.style.top = `${q.y}px`; };
+  // Metros por píxel no ecrã, à latitude dada
+  m.mpp = lat => 40075016.686 * Math.cos(lat * Math.PI / 180) / world(m.view.z);
+  // Desenha os mosaicos para view.z: usa o nível inteiro mais próximo, esticado. Os do nível anterior ficam por baixo
+  // até os novos chegarem, para o mapa não ficar vazio ao aproximar.
+  m.render = () => {
+    if (m.stopped || !m.view) return;
+    const view = m.view, w = map.clientWidth, h = map.clientHeight, level = Math.min(TILE_LEVEL_MAX, Math.round(view.z)), n = 2 ** level;
     const size = l => TILE * 2 ** (view.z - l), current = new Set();
     let ready = true;
     for (let ty = Math.floor(view.y / size(level)); ty * size(level) < view.y + h; ty++) for (let tx = Math.floor(view.x / size(level)); tx * size(level) < view.x + w; tx++) {
@@ -319,7 +302,7 @@ function startRadar(box, reg) {
         img = new Image();
         img.alt = ''; img.draggable = false;
         Object.assign(img.dataset, { l: level, x: tx, y: ty });
-        img.onload = () => { img.classList.add('in'); if (!stopped) render(); };
+        img.onload = () => { img.classList.add('in'); m.render(); };
         img.src = `https://tile.openstreetmap.org/${level}/${((tx % n) + n) % n}/${ty}.png`;
         shown.set(key, img); tiles.append(img);
       }
@@ -332,22 +315,101 @@ function startRadar(box, reg) {
       if (!current.has(key) && (ready || away || Math.abs(l - level) > 2)) { img.remove(); shown.delete(key); continue; }
       img.style.cssText = `left:${left}px;top:${top}px;width:${s}px;height:${s}px;z-index:${current.has(key) ? 1 : 0}`;
     }
-    put(lisEl, LIS);
-    if (plane) put(planeEl, place());
+    onDraw();
+  };
+  const MIN_Z = 2, fingers = new Map();
+  let last = null, travel = 0;
+  const here = e => { const r = map.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const sample = () => {
+    const a = [...fingers.values()], mid = { x: a.reduce((t, q) => t + q.x, 0) / a.length, y: a.reduce((t, q) => t + q.y, 0) / a.length };
+    return { mid, count: a.length, dist: a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0 };
+  };
+  const zoomAt = (z, at) => {
+    const view = m.view;
+    z = Math.max(MIN_Z, Math.min(maxZ, z));
+    const k = 2 ** (z - view.z);
+    view.x = (view.x + at.x) * k - at.x; view.y = (view.y + at.y) * k - at.y; view.z = z;
+  };
+  const keepInside = () => { const h = map.clientHeight; m.view.y = Math.max(-h / 2, Math.min(world(m.view.z) - h / 2, m.view.y)); };
+  const takeOver = () => { if (!m.manual) { m.manual = true; onTakeOver(); } };
+  map.addEventListener('pointerdown', e => {
+    if (!m.view || e.target.closest('a,button') || fingers.size >= 2) return;
+    try { map.setPointerCapture(e.pointerId); } catch { /* sem captura o gesto continua dentro do mapa */ }
+    fingers.set(e.pointerId, here(e));
+    last = sample(); travel = 0;
+  });
+  map.addEventListener('pointermove', e => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, here(e));
+    const now = sample();
+    if (now.count !== last.count) { last = now; return; }
+    const dx = now.mid.x - last.mid.x, dy = now.mid.y - last.mid.y, pinch = now.count > 1 && last.dist > 0 ? now.dist / last.dist : 1;
+    travel += Math.abs(dx) + Math.abs(dy) + Math.abs(now.dist - last.dist);
+    if (travel < 6 && !m.manual) return; // um toque com o dedo a tremer não desliga o automático
+    takeOver();
+    m.view.x -= dx; m.view.y -= dy;
+    if (pinch !== 1) zoomAt(m.view.z + Math.log2(pinch), now.mid);
+    keepInside(); last = now; m.render();
+  });
+  const lift = e => { fingers.delete(e.pointerId); last = fingers.size ? sample() : null; };
+  map.addEventListener('pointerup', lift);
+  map.addEventListener('pointercancel', lift);
+  map.addEventListener('wheel', e => {
+    if (!m.view) return;
+    e.preventDefault(); takeOver();
+    zoomAt(m.view.z - e.deltaY * (e.deltaMode ? .05 : .002), here(e));
+    keepInside(); m.render();
+  }, { passive: false });
+  // No iPhone, impede que o gesto faça zoom à página inteira ou desloque o cartão
+  ['touchmove', 'gesturestart', 'gesturechange'].forEach(type => map.addEventListener(type, e => e.preventDefault(), { passive: false }));
+  m.stop = () => { m.stopped = true; };
+  return m;
+}
+
+// Só nas Chegadas: mapa pequeno com a posição real do avião. A posição vem dos recetores ADS-B
+// (adsb.fi e adsb.lol) através da função em radar/api/posicao.js. Devolve a função que o desliga.
+const RADAR_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/api/posicao' : 'https://qrcode-radar.vercel.app/api/posicao';
+const LIS = { lat: 38.7742, lon: -9.1342 };
+const RADAR_EVERY = 15 * 1000;
+const SOURCE_URL = { 'adsb.fi': 'https://adsb.fi', 'adsb.lol': 'https://adsb.lol' };
+function startRadar(box, reg) {
+  const $ = s => box.querySelector(s);
+  const map = $('.radar-map'), planeEl = $('.radar-plane'), lisEl = $('.radar-lis'), text = $('.radar-text'), age = $('.radar-age'), source = $('.radar-source');
+  let plane = null, stopped = false, timer = null, busy = false, askedAt = 0, offset = 0;
+  // Entre duas leituras o avião avança com a velocidade e o rumo reais, no máximo durante um minuto
+  const place = () => {
+    const secs = Math.max(0, Math.min(60, (Date.now() + offset - plane.at) / 1000));
+    if (plane.ground || plane.track === null || !plane.speed) return plane;
+    const far = plane.speed * secs / 3600 / 60, rad = plane.track * Math.PI / 180;
+    return { lat: plane.lat + far * Math.cos(rad), lon: plane.lon + far * Math.sin(rad) / Math.cos(plane.lat * Math.PI / 180) };
+  };
+  const m = tileMap(map, $('.radar-tiles'), {
+    maxZ: 17,
+    onDraw: () => { m.put(lisEl, LIS); if (plane) m.put(planeEl, place()); },
+    onTakeOver: () => box.classList.add('manual'),
+  });
+  // Enquadra o avião e Lisboa; se estiver no aeroporto aproxima até se ver a placa
+  const fit = p => {
+    const w = map.clientWidth, h = map.clientHeight;
+    const gap = z => { const a = m.project(p, z), b = m.project(LIS, z); return { x: Math.abs(a.x - b.x), y: Math.abs(a.y - b.y) }; };
+    const atLis = Math.hypot(gap(15).x, gap(15).y) < 450; // a cerca de 3 km: é o próprio aeroporto
+    let z = 15;
+    if (!atLis) for (z = 13; z > 1 && (gap(z).x > w - 110 || gap(z).y > h - 90); z--);
+    return { z, atLis };
   };
   const frame = p => {
     const w = map.clientWidth, h = map.clientHeight, { z, atLis } = p ? fit(p) : { z: 8, atLis: false };
-    const a = project(p || LIS, z), b = atLis ? a : project(LIS, z);
-    view = { z, x: Math.round((a.x + b.x) / 2 - w / 2), y: Math.round((a.y + b.y) / 2 - h / 2), w, atLis, seen: !!p };
-    render();
+    const a = m.project(p || LIS, z), b = atLis ? a : m.project(LIS, z);
+    m.view = { z, x: Math.round((a.x + b.x) / 2 - w / 2), y: Math.round((a.y + b.y) / 2 - h / 2), w, atLis, seen: !!p };
+    m.render();
   };
   const since = secs => secs < 60 ? `há ${Math.round(secs)} s` : `há ${Math.floor(secs / 60)} min`;
   const draw = () => {
     if (!plane) return;
-    const p = place(), q = onMap(p), want = fit(p);
+    const p = place(), q = m.onMap(p), want = fit(p), view = m.view;
     // Volta a enquadrar na primeira posição, quando o avião se aproxima do aeroporto ou quando chega à margem
-    if (!manual && (!view.seen || want.atLis !== view.atLis || want.z > view.z + 1 || view.w !== map.clientWidth || q.x < 26 || q.y < 26 || q.x > map.clientWidth - 26 || q.y > map.clientHeight - 40)) frame(p);
-    put(planeEl, p);
+    if (!m.manual && (!view.seen || want.atLis !== view.atLis || want.z > view.z + 1 || view.w !== map.clientWidth || q.x < 26 || q.y < 26 || q.x > map.clientWidth - 26 || q.y > map.clientHeight - 40)) frame(p);
+    m.put(planeEl, p);
     // Sem rumo conhecido mostra um ponto, para não apontar o avião para o lado errado
     planeEl.classList.toggle('dot', plane.track === null);
     planeEl.style.setProperty('--turn', `${plane.track || 0}deg`);
@@ -382,53 +444,8 @@ function startRadar(box, reg) {
     }
     clearTimeout(limit); busy = false;
   };
-  // Gestos: um dedo arrasta, dois dedos aproximam ou afastam à volta do meio dos dedos; no computador, a roda do rato
-  const MIN_Z = 2, MAX_Z = 17, fingers = new Map();
-  let last = null, travel = 0;
-  const here = e => { const r = map.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  const sample = () => {
-    const a = [...fingers.values()], mid = { x: a.reduce((t, q) => t + q.x, 0) / a.length, y: a.reduce((t, q) => t + q.y, 0) / a.length };
-    return { mid, count: a.length, dist: a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0 };
-  };
-  const zoomAt = (z, at) => {
-    z = Math.max(MIN_Z, Math.min(MAX_Z, z));
-    const k = 2 ** (z - view.z);
-    view.x = (view.x + at.x) * k - at.x; view.y = (view.y + at.y) * k - at.y; view.z = z;
-  };
-  const keepInside = () => { const h = map.clientHeight; view.y = Math.max(-h / 2, Math.min(world(view.z) - h / 2, view.y)); };
-  const takeOver = () => { if (!manual) { manual = true; box.classList.add('manual'); } };
-  map.addEventListener('pointerdown', e => {
-    if (!view || e.target.closest('a,button') || fingers.size >= 2) return;
-    try { map.setPointerCapture(e.pointerId); } catch { /* sem captura o gesto continua dentro do mapa */ }
-    fingers.set(e.pointerId, here(e));
-    last = sample(); travel = 0;
-  });
-  map.addEventListener('pointermove', e => {
-    if (!fingers.has(e.pointerId)) return;
-    fingers.set(e.pointerId, here(e));
-    const now = sample();
-    if (now.count !== last.count) { last = now; return; }
-    const dx = now.mid.x - last.mid.x, dy = now.mid.y - last.mid.y, pinch = now.count > 1 && last.dist > 0 ? now.dist / last.dist : 1;
-    travel += Math.abs(dx) + Math.abs(dy) + Math.abs(now.dist - last.dist);
-    if (travel < 6 && !manual) return; // um toque com o dedo a tremer não desliga o automático
-    takeOver();
-    view.x -= dx; view.y -= dy;
-    if (pinch !== 1) zoomAt(view.z + Math.log2(pinch), now.mid);
-    keepInside(); last = now; render();
-  });
-  const lift = e => { fingers.delete(e.pointerId); last = fingers.size ? sample() : null; };
-  map.addEventListener('pointerup', lift);
-  map.addEventListener('pointercancel', lift);
-  map.addEventListener('wheel', e => {
-    if (!view) return;
-    e.preventDefault(); takeOver();
-    zoomAt(view.z - e.deltaY * (e.deltaMode ? .05 : .002), here(e));
-    keepInside(); render();
-  }, { passive: false });
-  // No iPhone, impede que o gesto faça zoom à página inteira ou desloque o cartão
-  ['touchmove', 'gesturestart', 'gesturechange'].forEach(type => map.addEventListener(type, e => e.preventDefault(), { passive: false }));
   $('.radar-auto').addEventListener('click', () => {
-    manual = false; box.classList.remove('manual');
+    m.manual = false; box.classList.remove('manual');
     frame(plane ? place() : null);
   });
 
@@ -436,7 +453,7 @@ function startRadar(box, reg) {
   frame(null);
   ask();
   timer = setInterval(() => { ask(); draw(); }, 1000);
-  return () => { stopped = true; clearInterval(timer); };
+  return () => { stopped = true; m.stop(); clearInterval(timer); };
 }
 const radarBox = `<div class="radar" data-state="wait">
   <div class="radar-map"><div class="radar-tiles"></div><span class="radar-lis"><i></i>LIS</span>
@@ -506,6 +523,158 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
   document.body.appendChild(overlay);
   overlay.querySelector('.ticket').focus({ preventScroll: true });
   if (radar) stopRadar = startRadar(overlay.querySelector('.radar'), f.registration);
+}
+
+// Zonas seguras para estacionar veículos grandes. Cada zona é um círculo (centro lat/lon e raio r em metros) ou uma área
+// com os cantos em pts: [[lat, lon], ...]. note é opcional, por exemplo "Autocarros, máx. 2".
+const PARK_ZONES = [
+  { name: 'Stand 600', lat: 38.771578, lon: -9.135532, r: 12.5 },
+  { name: 'Stand 601', lat: 38.771510, lon: -9.135996, r: 12.5 },
+];
+const PARK_WEAK_GPS = 40; // com uma margem de erro maior do que esta (metros) não se diz se está dentro ou fora
+// Posição de b em metros a partir de a (x para leste, y para norte); chega para distâncias dentro do aeroporto
+const metres = (a, b) => ({ x: (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), y: (b.lat - a.lat) * 110574 });
+const zoneCorners = z => z.pts ? z.pts.map(([lat, lon]) => ({ lat, lon })) : null;
+const zoneCentre = z => {
+  const c = zoneCorners(z);
+  return c ? { lat: c.reduce((t, p) => t + p.lat, 0) / c.length, lon: c.reduce((t, p) => t + p.lon, 0) / c.length } : z;
+};
+// Distância à margem da zona, em metros: negativa quando p está lá dentro
+function zoneEdge(z, p) {
+  const c = zoneCorners(z);
+  if (!c) { const d = metres(z, p); return Math.hypot(d.x, d.y) - z.r; }
+  const q = c.map(k => metres(p, k)); // p na origem
+  let inside = false, best = Infinity;
+  for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
+    const a = q[i], b = q[j];
+    if ((a.y > 0) !== (b.y > 0) && a.x - a.y * (b.x - a.x) / (b.y - a.y) > 0) inside = !inside;
+    const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(a.x + t * dx, a.y + t * dy));
+  }
+  return inside ? -best : best;
+}
+// Pontos que a zona ocupa, para a enquadrar no mapa
+function zoneBounds(z) {
+  const c = zoneCorners(z);
+  if (c) return c;
+  const dLat = z.r / 110574, dLon = z.r / (111320 * Math.cos(z.lat * Math.PI / 180));
+  return [{ lat: z.lat - dLat, lon: z.lon - dLon }, { lat: z.lat + dLat, lon: z.lon + dLon }];
+}
+const farText = d => d < 1000 ? `${Math.max(1, Math.round(d))} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`;
+
+function showPark(opener) {
+  if (closeTicket) return;
+  const page = document.querySelector('.container');
+  const overlay = document.createElement('div');
+  overlay.className = 'ticket-scrim';
+  overlay.innerHTML = `<div class="ticket park" role="dialog" aria-modal="true" aria-labelledby="parkTitle" tabindex="-1">
+    <div class="park-card">
+      <div class="ticket-head"><h2 id="parkTitle">Estacionar</h2></div>
+      <button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+      <p class="park-sub">Zonas seguras para veículos grandes</p>
+      <div class="park-state" data-state="wait" role="status">
+        <span class="park-badge" aria-hidden="true"></span>
+        <span class="park-words"><strong class="park-title">A procurar a tua posição…</strong><span class="park-detail">Permite a localização se o Safari perguntar.</span></span>
+      </div>
+      <div class="radar park-radar">
+        <div class="radar-map park-map"><div class="radar-tiles"></div><svg class="park-layer" aria-hidden="true"></svg><div class="park-labels" aria-hidden="true"></div><span class="park-me" hidden></span>
+          <button type="button" class="radar-auto" aria-label="Voltar a enquadrar"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><path d="M8 .8v2.6M8 12.6v2.6M.8 8h2.6M12.6 8h2.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Auto</button>
+          <small class="radar-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></small></div>
+      </div>
+      <p class="park-legend"><span class="park-key zone"></span>Zona segura<span class="park-key me"></span>Tu</p>
+    </div>
+  </div>`;
+  const $ = s => overlay.querySelector(s);
+  const box = $('.park-radar'), map = $('.park-map'), layer = $('.park-layer'), labels = $('.park-labels'), meEl = $('.park-me'), state = $('.park-state');
+  const NS = 'http://www.w3.org/2000/svg';
+  let me = null, nearest = null, inZone = null, watch = null;
+  const m = tileMap(map, $('.radar-tiles'), {
+    maxZ: 20,
+    onTakeOver: () => box.classList.add('manual'),
+    onDraw: () => {
+      const w = map.clientWidth, h = map.clientHeight, showNames = m.view.z >= 16;
+      layer.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      layer.replaceChildren();
+      labels.replaceChildren();
+      const shape = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); layer.append(el); return el; };
+      PARK_ZONES.forEach(z => {
+        const cls = `park-zone${z === inZone ? ' here' : ''}`, c = zoneCorners(z);
+        if (c) shape('polygon', { class: cls, points: c.map(p => { const q = m.onMap(p); return `${q.x},${q.y}`; }).join(' ') });
+        else { const q = m.onMap(z); shape('circle', { class: cls, cx: q.x, cy: q.y, r: Math.max(4, z.r / m.mpp(z.lat)) }); }
+        // O nome fica por cima da zona, para o ponto azul não o tapar
+        if (showNames) {
+          const tag = document.createElement('span'), q = m.onMap(zoneCentre(z));
+          const top = c ? Math.min(...c.map(p => m.onMap(p).y)) : q.y - z.r / m.mpp(z.lat);
+          tag.textContent = z.name; tag.style.left = `${q.x}px`; tag.style.top = `${top - 4}px`; labels.append(tag);
+        }
+      });
+      if (me) {
+        shape('circle', { class: 'park-acc', ...(q => ({ cx: q.x, cy: q.y }))(m.onMap(me)), r: me.acc / m.mpp(me.lat) });
+        m.put(meEl, me);
+      }
+    },
+  });
+  // Enquadra a tua posição e a zona mais perto; sem posição, todas as zonas
+  const frame = () => {
+    const w = map.clientWidth, h = map.clientHeight, pad = 46;
+    const pts = me && nearest ? [me, ...zoneBounds(nearest.z)] : PARK_ZONES.flatMap(zoneBounds);
+    let z = 19, a, b;
+    for (; z > 3; z--) {
+      const q = pts.map(p => m.project(p, z));
+      a = { x: Math.min(...q.map(p => p.x)), y: Math.min(...q.map(p => p.y)) };
+      b = { x: Math.max(...q.map(p => p.x)), y: Math.max(...q.map(p => p.y)) };
+      if (b.x - a.x <= w - 2 * pad && b.y - a.y <= h - 2 * pad) break;
+    }
+    m.view = { z, x: Math.round((a.x + b.x) / 2 - w / 2), y: Math.round((a.y + b.y) / 2 - h / 2) };
+    m.render();
+  };
+  const say = (kind, title, detail) => {
+    state.dataset.state = kind;
+    $('.park-title').textContent = title;
+    $('.park-detail').textContent = detail;
+  };
+  const update = () => {
+    const before = nearest && nearest.z;
+    nearest = PARK_ZONES.map(z => ({ z, d: zoneEdge(z, me) })).sort((a, b) => a.d - b.d)[0];
+    const acc = Math.round(me.acc), gps = `GPS ±${acc} m`;
+    inZone = null;
+    if (me.acc > PARK_WEAK_GPS) say('weak', `GPS pouco preciso (±${acc} m)`, 'Espera uns segundos ao ar livre, longe de edifícios.');
+    else if (nearest.d <= 0) { inZone = nearest.z; say('in', 'Zona segura: podes estacionar aqui', [nearest.z.name, nearest.z.note, gps].filter(Boolean).join(' · ')); }
+    else if (nearest.d <= me.acc) say('near', `Mesmo ao lado de ${nearest.z.name}`, `A ${farText(nearest.d)} da zona · ${gps}. Confirma no local.`);
+    else say('out', 'Fora de zona segura', `Mais perto: ${nearest.z.name}, a ${farText(nearest.d)}`);
+    meEl.hidden = false;
+    const q = m.onMap(me);
+    if (!m.manual && (!m.seen || before !== nearest.z || q.x < 30 || q.y < 30 || q.x > map.clientWidth - 30 || q.y > map.clientHeight - 30)) { m.seen = true; frame(); }
+    else m.render();
+  };
+  if (!navigator.geolocation) say('off', 'Sem localização', 'Este browser não dá a posição. As zonas estão no mapa.');
+  else watch = navigator.geolocation.watchPosition(
+    pos => { me = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy || 999 }; update(); },
+    err => {
+      if (err.code === 1) say('off', 'Localização desligada', 'Para veres se estás numa zona segura, permite a localização ao Safari (Definições › Privacidade › Localização).');
+      else if (!me) say('wait', 'Ainda sem posição GPS', 'A tentar de novo…');
+    },
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
+  );
+  $('.radar-auto').addEventListener('click', () => { m.manual = false; box.classList.remove('manual'); frame(); });
+
+  const onKey = e => { if (e.key === 'Escape' && !confirmOpen) closeTicket(); };
+  closeTicket = () => {
+    closeTicket = null;
+    if (watch !== null) navigator.geolocation.clearWatch(watch);
+    m.stop();
+    document.removeEventListener('keydown', onKey);
+    hideFromReaders(page, false);
+    overlay.classList.add('done');
+    setTimeout(() => overlay.remove(), 260);
+    if (opener.isConnected) opener.focus({ preventScroll: true });
+  };
+  overlay.addEventListener('click', e => { if (closeTicket && (e.target === overlay || e.target.closest('.ticket-close'))) closeTicket(); });
+  document.addEventListener('keydown', onKey);
+  hideFromReaders(page, true);
+  document.body.appendChild(overlay);
+  $('.ticket').focus({ preventScroll: true });
+  frame();
 }
 
 // Aviso "Confirma a matrícula do AVIÃO antes de escolher o voo": aparece sempre que se abre o link e sempre que se volta à página
@@ -603,6 +772,7 @@ const switched = Date.now() - (Number(tabGet(SWITCH_KEY)) || 0) < 60 * 1000;
 tabSet(SWITCH_KEY, '');
 if (!switched || tabGet(PENDING_KEY)) showConfirm();
 
+document.getElementById('parkBtn').addEventListener('click', e => showPark(e.currentTarget));
 if (!IS_DEP) {
   document.getElementById('mapBtn').addEventListener('click', e => { if (tracked) showTicket(tracked, e.currentTarget); });
   try { selected = JSON.parse(tabGet(COPIED_KEY)); setTracked(JSON.parse(tabGet(TRACKED_KEY))); } catch { /* sem voo guardado */ }

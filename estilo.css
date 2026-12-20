@@ -138,10 +138,45 @@ body.dep .stand-red span,body.dep .stand-green span{min-width:2.3em;padding:2px 
 .toast.err{background:var(--toast-err);border-color:var(--toast-err-edge);}
 /* Chegadas: abre o mapa ao vivo do voo com a caixa marcada; sem nenhum marcado fica apagado */
 .map-btn{flex-shrink:0;display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin:10px 0 0;padding:6px 16px 6px 10px;border:0;border-radius:var(--r-lg);background:#2159E8;color:#fff;font-family:inherit;text-align:left;cursor:pointer;box-shadow:0 8px 22px rgba(33,89,232,.32);transition:transform .16s ease,background .24s ease,color .24s ease,box-shadow .24s ease;-webkit-tap-highlight-color:transparent;}
-body:not(.dep) .toast{bottom:calc(154px + env(safe-area-inset-bottom));}
+.toast{bottom:calc(154px + env(safe-area-inset-bottom));}
 .map-btn:disabled{background:var(--glass);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--edge);cursor:default;} .map-btn:disabled .map-icon{background:var(--track);} .map-btn:disabled > svg{opacity:0;} .map-btn > svg{transition:opacity .24s ease;}
 .map-btn:enabled:active{transform:scale(.98);background:#1A49C4;} .map-btn:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
 .map-icon{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;} .map-label{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2;} .map-label strong{font-size:1.15rem;font-weight:700;} .map-flight{font-size:1rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+/* Estacionar: botão verde ao lado de "Mapa ao vivo" (nas Partidas ocupa a linha toda) e mapa das zonas seguras */
+.actions{display:flex;gap:10px;margin-top:10px;flex-shrink:0;} .actions .map-btn{margin:0;min-width:0;flex:1;}
+.park-btn{background:#1D7F47;box-shadow:0 8px 22px rgba(29,127,71,.32);} .park-btn:enabled:active{background:#176A3B;}
+.park-icon{font-size:1.5rem;font-weight:800;line-height:1;border-radius:11px;}
+body:not(.dep) .park-btn{flex:0 0 auto;width:92px;flex-direction:column;justify-content:center;gap:3px;padding:6px 8px;text-align:center;}
+body:not(.dep) .park-btn .park-icon{width:30px;height:30px;font-size:1.15rem;border-radius:9px;}
+body:not(.dep) .park-btn .map-label strong{font-size:.95rem;} body:not(.dep) .park-btn .map-flight,body:not(.dep) .park-btn > svg{display:none;}
+.park-card{position:relative;background:var(--solid);border-radius:24px;padding:20px;}
+.park-sub{margin:2px 0 0;color:var(--ink-2);}
+.park-state{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border-radius:16px;background:var(--track);transition:background .3s ease,color .3s ease;}
+.park-words{display:flex;flex-direction:column;min-width:0;line-height:1.25;} .park-title{font-size:1.15rem;} .park-detail{font-size:.95rem;opacity:.85;}
+.park-badge{flex-shrink:0;width:34px;height:34px;border-radius:50%;background:currentColor;display:grid;place-items:center;--badge-ink:var(--solid);
+  --icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='4.5'/%3E%3C/svg%3E");}
+.park-badge::after{content:"";width:22px;height:22px;background:var(--badge-ink);-webkit-mask:var(--icon) center/contain no-repeat;mask:var(--icon) center/contain no-repeat;}
+.park-state[data-state=in] .park-badge{--badge-ink:#1D7F47;}
+.park-state[data-state=wait] .park-badge::after{animation:park-pulse 1.4s ease-in-out infinite;}
+.park-state[data-state=in]{background:#1D7F47;color:#fff;}
+.park-state[data-state=in] .park-badge{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='black' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");}
+.park-state[data-state=near],.park-state[data-state=weak]{background:var(--support);color:var(--support-ink);box-shadow:inset 0 0 0 1px var(--support-edge);}
+.park-state[data-state=near] .park-badge,.park-state[data-state=weak] .park-badge,.park-state[data-state=off] .park-badge{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 6.5v7' stroke='black' stroke-width='3.2' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='18' r='1.9'/%3E%3C/svg%3E");}
+.park-state[data-state=out]{background:rgba(198,42,48,.16);color:var(--bad);box-shadow:inset 0 0 0 1px rgba(198,42,48,.45);}
+.park-state[data-state=out] .park-badge{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 7l10 10M17 7L7 17' stroke='black' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E");}
+.park-state[data-state=out] .park-title,.park-state[data-state=out] .park-detail{color:var(--ink);} .park-state[data-state=out] .park-title{color:var(--bad);}
+@keyframes park-pulse{50%{opacity:.35;}}
+.park-radar{margin-top:12px;} .radar-map.park-map{height:min(340px,44vh);}
+.park-layer{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;overflow:visible;}
+.park-zone{fill:rgba(29,127,71,.32);stroke:#1D7F47;stroke-width:2.5;} :root:not([data-theme=day]) .park-zone{fill:rgba(110,231,168,.26);stroke:#6EE7A8;}
+.park-zone.here{fill:rgba(29,127,71,.55);stroke-width:4;} :root:not([data-theme=day]) .park-zone.here{fill:rgba(110,231,168,.5);}
+.park-acc{fill:rgba(47,107,255,.14);stroke:rgba(47,107,255,.5);stroke-width:1.5;}
+.park-labels{position:absolute;inset:0;z-index:2;pointer-events:none;}
+.park-labels span{position:absolute;transform:translate(-50%,-100%);font-size:.82rem;font-weight:700;white-space:nowrap;color:var(--ink);text-shadow:0 0 3px var(--solid),0 0 3px var(--solid),0 0 4px var(--solid);}
+.park-me{position:absolute;z-index:3;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:#2F6BFF;border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.35);}
+.park-me[hidden]{display:none;}
+.park-legend{display:flex;align-items:center;gap:6px;margin:10px 0 0;font-size:.9rem;color:var(--ink-2);}
+.park-key{width:14px;height:14px;border-radius:50%;} .park-key.zone{background:rgba(29,127,71,.45);border:2px solid #1D7F47;} .park-key.me{margin-left:12px;background:#2F6BFF;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.2);}
 /* Partidas: detalhes do voo em cartão de embarque. Os recortes laterais são transparentes (mask) */
 .ticket-scrim{--notch:11px;position:fixed;inset:0;z-index:90;display:flex;overflow:auto;
   padding:calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
@@ -210,4 +245,4 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 @keyframes confirm-fade{from{opacity:0;}}
 @keyframes confirm-rise{from{opacity:0;transform:translateY(18px) scale(.97);}}
 @media (max-height:360px){ .confirm-icon{display:none;} .confirm-card{padding-top:16px;} .slide{margin-top:14px;} }
-@media (prefers-reduced-motion:reduce){ .confirm,.confirm-card,.slide *,.ticket-scrim,.ticket,.ticket-route svg,.ticket-aware,.radar-auto,.map-btn,.map-btn > svg,.pick input,.pick input::after{animation:none !important;transition:none !important;} }
+@media (prefers-reduced-motion:reduce){ .confirm,.confirm-card,.slide *,.ticket-scrim,.ticket,.ticket-route svg,.ticket-aware,.radar-auto,.map-btn,.map-btn > svg,.park-state,.park-state *,.pick input,.pick input::after{animation:none !important;transition:none !important;} }

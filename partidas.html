@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<link rel="stylesheet" href="estilo.css?v=20261219-6">
+<link rel="stylesheet" href="estilo.css?v=20261220-1">
 </head>
 <body>
 <div class="container">
@@ -40,6 +40,13 @@
   <div class="table-wrap glass">
     <table id="flightsTable"><thead><tr><th>Voo</th><th>Destino</th><th>Matrícula</th><th>Stand</th><th>Gate</th><th>STD</th><th>ETD</th><th>Remark</th></tr></thead><tbody id="tbody"><tr><td colspan="8" class="loading">A ler o FLIC…</td></tr></tbody></table>
   </div>
+  <div class="actions">
+  <button type="button" id="parkBtn" class="map-btn park-btn">
+    <span class="map-icon park-icon" aria-hidden="true">P</span>
+    <span class="map-label"><strong>Estacionar</strong><span class="map-flight">Zonas seguras para veículos grandes</span></span>
+    <svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  </div>
   <nav class="support glass" aria-label="Apoiar este projeto">
     <span>Apoiar este projeto</span>
     <a href="https://revolut.me/0pec" target="_blank" rel="noopener noreferrer">Revolut</a>
@@ -48,6 +55,6 @@
 </div>
 <div class="toast glass" id="toast" role="status"></div>
 <script>window.FLIC_PAGE={kind:'dep',url:'https://flic.tap.pt/flic_ui/FLIC.aspx?id=ME-LISP1-ALL_dep'};</script>
-<script src="app.js?v=20261219-6"></script>
+<script src="app.js?v=20261220-1"></script>
 </body>
 </html>
