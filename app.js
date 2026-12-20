@@ -271,7 +271,7 @@ function radarLinks(f) {
 }
 
 // Mapa de mosaicos do OpenStreetMap com gestos: um dedo arrasta, dois dedos aproximam ou afastam, a roda do rato faz zoom.
-// Usado pelo radar das Chegadas e pelo mapa das zonas para estacionar. view = { z, x, y } (z pode ter casas decimais).
+// Usado pelo radar das Chegadas e pelo mapa de confirmar o stand. view = { z, x, y } (z pode ter casas decimais).
 // manual: o utilizador mexeu no mapa e o enquadramento automático fica parado até tocar em "Auto".
 const TILE = 128, TILE_LEVEL_MAX = 19; // mosaicos de 256 px mostrados a 128 para ficarem nítidos no iPhone; o OSM vai até ao nível 19
 function tileMap(map, tiles, { maxZ = 17, onDraw = () => {}, onTakeOver = () => {} } = {}) {
@@ -481,7 +481,7 @@ function startRadar(box, reg, stand) {
     } else if (!plane) { box.dataset.state = 'none'; text.textContent = spot ? `Sem sinal do avião · a mostrar o stand ${stand}` : 'Sem sinal: sobre o mar ou desligado'; }
   };
   const ask = async () => {
-    if (busy || stopped || document.hidden || confirmOpen || Date.now() - askedAt < RADAR_EVERY) return;
+    if (busy || stopped || document.hidden || Date.now() - askedAt < RADAR_EVERY) return;
     busy = true; askedAt = Date.now();
     const abort = new AbortController(), limit = setTimeout(() => abort.abort(), 15 * 1000);
     try {
@@ -528,7 +528,7 @@ const radarBox = `<div class="radar" data-state="wait">
 // todo, por isso os toques já não passam; aqui só se esconde a página aos leitores de ecrã e se segura o foco.
 function hideFromReaders(el, on) { if (on) el.setAttribute('aria-hidden', 'true'); else el.removeAttribute('aria-hidden'); }
 document.addEventListener('focusin', e => {
-  const top = confirmOpen ? [...document.querySelectorAll('.confirm .confirm-card')].pop() : closeTicket ? document.querySelector('.ticket-scrim:not(.done) .ticket') : null;
+  const top = closeTicket ? document.querySelector('.ticket-scrim:not(.done) .ticket') : null;
   if (top && !top.contains(e.target)) top.focus({ preventScroll: true });
 });
 
@@ -566,7 +566,7 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
       ${radarLinks(f)}
     </div>
   </div>`;
-  const onKey = e => { if (e.key === 'Escape' && !confirmOpen) closeTicket(); };
+  const onKey = e => { if (e.key === 'Escape') closeTicket(); };
   let stopRadar = () => {};
   closeTicket = () => {
     closeTicket = null;
@@ -585,168 +585,10 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
   if (radar) stopRadar = startRadar(overlay.querySelector('.radar'), f.registration, stand);
 }
 
-// Zonas seguras para estacionar veículos grandes. Cada zona é um círculo (centro lat/lon e raio r em metros) ou uma área
-// com os cantos em pts: [[lat, lon], ...]. note é opcional, por exemplo "Autocarros, máx. 2".
-const PARK_ZONES = [
-  { name: 'Stand 600', lat: 38.771578, lon: -9.135532, r: 12.5 },
-  { name: 'Stand 601', lat: 38.771510, lon: -9.135996, r: 12.5 },
-  { name: 'Stand 603', lat: 38.771451, lon: -9.136438, r: 12.5 },
-  { name: 'Stand 604', lat: 38.771434, lon: -9.136919, r: 12.5 },
-  { name: 'Stand 605', lat: 38.771193, lon: -9.137111, r: 12.5 },
-  { name: 'Stand 606', lat: 38.771361, lon: -9.137373, r: 12.5 },
-  { name: 'Stand 607', lat: 38.771285, lon: -9.137828, r: 12.5 },
-  { name: 'Stand 608', lat: 38.771003, lon: -9.137990, r: 12.5 },
-  { name: 'Stand 609', lat: 38.771209, lon: -9.138279, r: 12.5 },
-];
 const PARK_WEAK_GPS = 40; // com uma margem de erro maior do que esta (metros) não se diz se está dentro ou fora
 // Posição de b em metros a partir de a (x para leste, y para norte); chega para distâncias dentro do aeroporto
 const metres = (a, b) => ({ x: (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), y: (b.lat - a.lat) * 110574 });
-const zoneCorners = z => z.pts ? z.pts.map(([lat, lon]) => ({ lat, lon })) : null;
-const zoneCentre = z => {
-  const c = zoneCorners(z);
-  return c ? { lat: c.reduce((t, p) => t + p.lat, 0) / c.length, lon: c.reduce((t, p) => t + p.lon, 0) / c.length } : z;
-};
-// Distância à margem da zona, em metros: negativa quando p está lá dentro
-function zoneEdge(z, p) {
-  const c = zoneCorners(z);
-  if (!c) { const d = metres(z, p); return Math.hypot(d.x, d.y) - z.r; }
-  const q = c.map(k => metres(p, k)); // p na origem
-  let inside = false, best = Infinity;
-  for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
-    const a = q[i], b = q[j];
-    if ((a.y > 0) !== (b.y > 0) && a.x - a.y * (b.x - a.x) / (b.y - a.y) > 0) inside = !inside;
-    const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / (dx * dx + dy * dy || 1)));
-    best = Math.min(best, Math.hypot(a.x + t * dx, a.y + t * dy));
-  }
-  return inside ? -best : best;
-}
-// Pontos que a zona ocupa, para a enquadrar no mapa
-function zoneBounds(z) {
-  const c = zoneCorners(z);
-  if (c) return c;
-  const dLat = z.r / 110574, dLon = z.r / (111320 * Math.cos(z.lat * Math.PI / 180));
-  return [{ lat: z.lat - dLat, lon: z.lon - dLon }, { lat: z.lat + dLat, lon: z.lon + dLon }];
-}
 const farText = d => d < 1000 ? `${Math.max(1, Math.round(d))} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`;
-
-function showPark(opener) {
-  if (closeTicket) return;
-  const page = document.querySelector('.container');
-  const overlay = document.createElement('div');
-  overlay.className = 'ticket-scrim';
-  overlay.innerHTML = `<div class="ticket park" role="dialog" aria-modal="true" aria-labelledby="parkTitle" tabindex="-1">
-    <div class="park-card">
-      <div class="ticket-head"><h2 id="parkTitle">Estacionar</h2></div>
-      <button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
-      <p class="park-sub">Zonas seguras para veículos grandes</p>
-      <div class="park-state" data-state="wait" role="status">
-        <span class="park-badge" aria-hidden="true"></span>
-        <span class="park-words"><strong class="park-title">A procurar a tua posição…</strong><span class="park-detail">Permite a localização se o Safari perguntar.</span></span>
-      </div>
-      <div class="radar park-radar">
-        <div class="radar-map park-map"><div class="radar-tiles"></div><svg class="park-layer" aria-hidden="true"></svg><div class="park-labels" aria-hidden="true"></div><span class="park-me" hidden></span>
-          <button type="button" class="radar-auto" aria-label="Voltar a enquadrar"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><path d="M8 .8v2.6M8 12.6v2.6M.8 8h2.6M12.6 8h2.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Auto</button>
-          <small class="radar-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></small></div>
-      </div>
-      <p class="park-legend"><span class="park-key zone"></span>Zona segura<span class="park-key me"></span>Tu</p>
-    </div>
-  </div>`;
-  const $ = s => overlay.querySelector(s);
-  const box = $('.park-radar'), map = $('.park-map'), layer = $('.park-layer'), labels = $('.park-labels'), meEl = $('.park-me'), state = $('.park-state');
-  const NS = 'http://www.w3.org/2000/svg';
-  let me = null, nearest = null, inZone = null, watch = null;
-  const m = tileMap(map, $('.radar-tiles'), {
-    maxZ: 20,
-    onTakeOver: () => box.classList.add('manual'),
-    onDraw: () => {
-      const w = map.clientWidth, h = map.clientHeight, showNames = m.view.z >= 16, taken = [];
-      layer.setAttribute('viewBox', `0 0 ${w} ${h}`);
-      layer.replaceChildren();
-      labels.replaceChildren();
-      const shape = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); layer.append(el); return el; };
-      PARK_ZONES.forEach(z => {
-        const cls = `park-zone${z === inZone ? ' here' : ''}`, c = zoneCorners(z);
-        if (c) shape('polygon', { class: cls, points: c.map(p => { const q = m.onMap(p); return `${q.x},${q.y}`; }).join(' ') });
-        else { const q = m.onMap(z); shape('circle', { class: cls, cx: q.x, cy: q.y, r: Math.max(4, z.r / m.mpp(z.lat)) }); }
-        // O nome fica por cima da zona, para o ponto azul não o tapar
-        if (showNames) {
-          const tag = document.createElement('span'), q = m.onMap(zoneCentre(z));
-          const top = c ? Math.min(...c.map(p => m.onMap(p).y)) : q.y - z.r / m.mpp(z.lat);
-          // Nomes que se sobrepõem a outro já escrito ficam de fora (ao afastar o mapa, as zonas ficam juntas)
-          const area = { x: q.x - 40, y: top - 22, w: 80, h: 20 };
-          if (taken.some(t => Math.abs(t.x - area.x) < area.w && Math.abs(t.y - area.y) < area.h)) return;
-          taken.push(area);
-          tag.textContent = z.name; tag.style.left = `${q.x}px`; tag.style.top = `${top - 4}px`; labels.append(tag);
-        }
-      });
-      if (me) {
-        shape('circle', { class: 'park-acc', ...(q => ({ cx: q.x, cy: q.y }))(m.onMap(me)), r: me.acc / m.mpp(me.lat) });
-        m.put(meEl, me);
-      }
-    },
-  });
-  // Enquadra a tua posição e a zona mais perto; sem posição, todas as zonas
-  const frame = () => {
-    const w = map.clientWidth, h = map.clientHeight, pad = 46;
-    const pts = me && nearest ? [me, ...zoneBounds(nearest.z)] : PARK_ZONES.flatMap(zoneBounds);
-    let z = 19, a, b;
-    for (; z > 3; z--) {
-      const q = pts.map(p => m.project(p, z));
-      a = { x: Math.min(...q.map(p => p.x)), y: Math.min(...q.map(p => p.y)) };
-      b = { x: Math.max(...q.map(p => p.x)), y: Math.max(...q.map(p => p.y)) };
-      if (b.x - a.x <= w - 2 * pad && b.y - a.y <= h - 2 * pad) break;
-    }
-    m.view = { z, x: Math.round((a.x + b.x) / 2 - w / 2), y: Math.round((a.y + b.y) / 2 - h / 2) };
-    m.render();
-  };
-  const say = (kind, title, detail) => {
-    state.dataset.state = kind;
-    $('.park-title').textContent = title;
-    $('.park-detail').textContent = detail;
-  };
-  const update = () => {
-    const before = nearest && nearest.z;
-    nearest = PARK_ZONES.map(z => ({ z, d: zoneEdge(z, me) })).sort((a, b) => a.d - b.d)[0];
-    const acc = Math.round(me.acc), gps = `GPS ±${acc} m`;
-    inZone = null;
-    if (me.acc > PARK_WEAK_GPS) say('weak', `GPS pouco preciso (±${acc} m)`, 'Espera uns segundos ao ar livre, longe de edifícios.');
-    else if (nearest.d <= 0) { inZone = nearest.z; say('in', 'Zona segura: podes estacionar aqui', [nearest.z.name, nearest.z.note, gps].filter(Boolean).join(' · ')); }
-    else if (nearest.d <= me.acc) say('near', `Mesmo ao lado de ${nearest.z.name}`, `A ${farText(nearest.d)} da zona · ${gps}. Confirma no local.`);
-    else say('out', 'Fora de zona segura', `Mais perto: ${nearest.z.name}, a ${farText(nearest.d)}`);
-    meEl.hidden = false;
-    const q = m.onMap(me);
-    if (!m.manual && (!m.seen || before !== nearest.z || q.x < 30 || q.y < 30 || q.x > map.clientWidth - 30 || q.y > map.clientHeight - 30)) { m.seen = true; frame(); }
-    else m.render();
-  };
-  if (!navigator.geolocation) say('off', 'Sem localização', 'Este browser não dá a posição. As zonas estão no mapa.');
-  else watch = navigator.geolocation.watchPosition(
-    pos => { me = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy || 999 }; update(); },
-    err => {
-      if (err.code === 1) say('off', 'Localização desligada', 'Para veres se estás numa zona segura, permite a localização ao Safari (Definições › Privacidade › Localização).');
-      else if (!me) say('wait', 'Ainda sem posição GPS', 'A tentar de novo…');
-    },
-    { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
-  );
-  $('.radar-auto').addEventListener('click', () => { m.manual = false; box.classList.remove('manual'); frame(); });
-
-  const onKey = e => { if (e.key === 'Escape' && !confirmOpen) closeTicket(); };
-  closeTicket = () => {
-    closeTicket = null;
-    if (watch !== null) navigator.geolocation.clearWatch(watch);
-    m.stop();
-    document.removeEventListener('keydown', onKey);
-    hideFromReaders(page, false);
-    overlay.classList.add('done');
-    setTimeout(() => overlay.remove(), 260);
-    if (opener.isConnected) opener.focus({ preventScroll: true });
-  };
-  overlay.addEventListener('click', e => { if (closeTicket && (e.target === overlay || e.target.closest('.ticket-close'))) closeTicket(); });
-  document.addEventListener('keydown', onKey);
-  hideFromReaders(page, true);
-  document.body.appendChild(overlay);
-  $('.ticket').focus({ preventScroll: true });
-  frame();
-}
 
 // Chegadas: antes de abrir o QR code, um mapa com o stand do voo e a tua posição diz se já estás no stand certo.
 // É só um aviso: "Continuar" funciona sempre (o GPS pode falhar junto aos edifícios e há stands sem posição).
@@ -847,7 +689,7 @@ function showStandCheck(f, tr) {
   }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
   $('.radar-auto').addEventListener('click', () => { m.manual = false; box.classList.remove('manual'); frame(); });
 
-  const onKey = e => { if (e.key === 'Escape' && !confirmOpen) closeTicket(); };
+  const onKey = e => { if (e.key === 'Escape') closeTicket(); };
   closeTicket = () => {
     closeTicket = null;
     if (watch !== null) navigator.geolocation.clearWatch(watch);
@@ -868,102 +710,10 @@ function showStandCheck(f, tr) {
   frame();
 }
 
-// Aviso "Confirma a matrícula do AVIÃO antes de escolher o voo": aparece sempre que se abre o link e sempre que se volta à página
-// depois de ela ficar em segundo plano. Só não aparece ao trocar entre Chegadas e Partidas.
-const SWITCH_KEY = 'trocaPagina', PENDING_KEY = 'matriculaPorConfirmar';
-let confirmOpen = false, switchingAt = 0;
+// Guarda dados só deste separador (o voo copiado e o voo no mapa)
 function tabGet(key) { try { return sessionStorage.getItem(key); } catch { return null; } }
-function tabSet(key, value) { try { value ? sessionStorage.setItem(key, value) : sessionStorage.removeItem(key); } catch { /* sem armazenamento: o aviso aparece sempre */ } }
+function tabSet(key, value) { try { value ? sessionStorage.setItem(key, value) : sessionStorage.removeItem(key); } catch { /* sem armazenamento */ } }
 
-function showConfirm() {
-  if (confirmOpen) return;
-  confirmOpen = true;
-  tabSet(PENDING_KEY, '1');
-  document.querySelectorAll('.confirm').forEach(old => old.remove());
-  const page = document.querySelector('.container');
-  // Um cartão de embarque aberto fica por baixo, bloqueado, e volta depois de confirmar
-  const ticket = document.querySelector('.ticket-scrim:not(.done)');
-  if (ticket) hideFromReaders(ticket, true);
-  const overlay = document.createElement('div');
-  overlay.className = 'confirm';
-  overlay.innerHTML = `<div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" tabindex="-1">
-    <div class="confirm-icon"><svg width="42" height="42" viewBox="3 1 20 20" aria-hidden="true"><path transform="rotate(45 13 11)" d="M13 3c.7 0 1.2.6 1.2 1.4V9l6.3 3.6v1.7l-6.3-1.8v3.8l1.8 1.4V19L13 18.2l-3 .8v-1.3l1.8-1.4v-3.8l-6.3 1.8v-1.7L11.8 9V4.4C11.8 3.6 12.3 3 13 3z" fill="currentColor"/></svg></div>
-    <h2 class="confirm-title" id="confirmTitle">Confirma a matrícula do <strong>AVIÃO</strong> antes de escolher o voo</h2>
-    <div class="slide">
-      <div class="slide-fill"></div>
-      <span class="slide-label" aria-hidden="true">Desliza para confirmar</span>
-      <button type="button" class="slide-knob" aria-label="Confirmar matrícula">
-        <svg class="go-icon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l6 6-6 6M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <svg class="ok-icon" width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-    </div>
-  </div>`;
-  const slide = overlay.querySelector('.slide'), knob = overlay.querySelector('.slide-knob');
-  const fill = overlay.querySelector('.slide-fill'), label = overlay.querySelector('.slide-label');
-  let pointer = null, startX = 0, pos = 0, done = false;
-  const range = () => slide.clientWidth - 60;
-  const move = x => {
-    pos = Math.max(0, Math.min(range(), x));
-    knob.style.transform = `translateX(${pos}px)`;
-    fill.style.width = `${60 + pos}px`;
-    label.style.opacity = Math.max(0, 1 - pos / (range() * .6));
-  };
-  const release = () => { pointer = null; slide.classList.add('settle'); move(0); };
-  const confirm = () => {
-    if (done) return;
-    done = true; pointer = null;
-    slide.classList.add('settle', 'ok');
-    move(range());
-    confirmOpen = false;
-    tabSet(PENDING_KEY, '');
-    // A página fica logo utilizável: o aviso continua visível com o visto e desvanece, mas já não apanha toques.
-    // Antes bloqueava durante 0,4 s e o primeiro toque (por exemplo em "Partidas") perdia-se.
-    overlay.style.pointerEvents = 'none';
-    hideFromReaders(page, !!closeTicket);
-    if (ticket) { hideFromReaders(ticket, false); ticket.querySelector('.ticket').focus({ preventScroll: true }); }
-    // O clique que o próprio gesto de deslizar gera não pode cair na linha que está por baixo da barra
-    const bar = slide.getBoundingClientRect(), until = Date.now() + 600;
-    const guard = e => {
-      if (Date.now() > until) return document.removeEventListener('click', guard, true);
-      if (e.detail && e.clientX >= bar.left - 24 && e.clientX <= bar.right + 24 && e.clientY >= bar.top - 24 && e.clientY <= bar.bottom + 24) { e.preventDefault(); e.stopPropagation(); }
-    };
-    document.addEventListener('click', guard, true);
-    setTimeout(() => document.removeEventListener('click', guard, true), 650);
-    setTimeout(() => overlay.classList.add('done'), 420);
-    setTimeout(() => overlay.remove(), 760);
-  };
-  knob.addEventListener('pointerdown', e => {
-    if (done || pointer !== null) return;
-    pointer = e.pointerId; startX = e.clientX - pos;
-    slide.classList.remove('settle');
-    knob.setPointerCapture(pointer);
-  });
-  knob.addEventListener('pointermove', e => { if (e.pointerId === pointer) move(e.clientX - startX); });
-  knob.addEventListener('pointerup', e => { if (e.pointerId === pointer) pos >= range() * .9 ? confirm() : release(); });
-  knob.addEventListener('pointercancel', e => { if (e.pointerId === pointer) release(); });
-  // Teclado e leitores de ecrã: um toque normal (detail > 0) não confirma
-  knob.addEventListener('click', e => { if (e.detail === 0) confirm(); });
-  hideFromReaders(page, true);
-  document.body.appendChild(overlay);
-  overlay.querySelector('.confirm-card').focus({ preventScroll: true });
-}
-
-const isSwitching = () => Date.now() - switchingAt < 10 * 1000;
-document.querySelector('.nav-link').addEventListener('click', e => {
-  if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-  switchingAt = Date.now();
-  tabSet(SWITCH_KEY, switchingAt);
-});
-// Mostra logo ao sair, para o aviso já lá estar quando se volta
-document.addEventListener('visibilitychange', () => { if (document.hidden && !isSwitching()) showConfirm(); });
-// Botão "voltar" do browser entre as duas páginas: só aparece se ficou por confirmar
-window.addEventListener('pageshow', e => { if (e.persisted) { switchingAt = 0; if (tabGet(PENDING_KEY)) showConfirm(); } });
-
-const switched = Date.now() - (Number(tabGet(SWITCH_KEY)) || 0) < 60 * 1000;
-tabSet(SWITCH_KEY, '');
-if (!switched || tabGet(PENDING_KEY)) showConfirm();
-
-document.getElementById('parkBtn').addEventListener('click', e => showPark(e.currentTarget));
 if (!IS_DEP) {
   document.getElementById('mapBtn').addEventListener('click', e => { if (tracked) showTicket(tracked, e.currentTarget); });
   try { selected = JSON.parse(tabGet(COPIED_KEY)); setTracked(JSON.parse(tabGet(TRACKED_KEY))); } catch { /* sem voo guardado */ }
