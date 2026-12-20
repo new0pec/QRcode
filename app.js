@@ -228,9 +228,12 @@ searchInput.addEventListener('input', () => {
 searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); searchInput.blur(); } });
 document.getElementById('clearBtn').addEventListener('click', () => { searchInput.value = ''; doSearch(); searchInput.focus(); });
 document.getElementById('filterToggle').addEventListener('change', e => {
-  if (IS_DEP) { filterActive = e.target.checked; doSearch(); return; }
-  offStandOK = e.target.checked;
-  showToast(offStandOK ? 'QR code fora do stand: permitido' : 'QR code só no stand');
+  const sw = e.target;
+  if (IS_DEP) { filterActive = sw.checked; doSearch(); return; }
+  if (!sw.checked) { offStandOK = false; showToast('QR code só no stand'); return; }
+  // Ligar pede o PIN da pausa; o interruptor só fica ligado se o servidor o aceitar
+  sw.checked = false;
+  showBreakPin(sw, () => { sw.checked = true; offStandOK = true; showToast('QR code fora do stand: permitido'); });
 });
 document.getElementById('refreshBtn').addEventListener('click', () => loadFlights());
 loadFlights();
@@ -596,8 +599,74 @@ const PARK_WEAK_GPS = 40; // com uma margem de erro maior do que esta (metros) n
 const metres = (a, b) => ({ x: (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), y: (b.lat - a.lat) * 110574 });
 const farText = d => d < 1000 ? `${Math.max(1, Math.round(d))} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`;
 
+// Chegadas: o interruptor ao lado de Atualizar só liga com o PIN da pausa. O PIN não está aqui: a função
+// radar/api/pausa.js na Vercel compara-o com a variável BREAK_PIN e bloqueia depois de 5 tentativas erradas.
+const PAUSA_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/api/pausa' : 'https://qrcode-radar.vercel.app/api/pausa';
+function showBreakPin(opener, onOK) {
+  if (closeTicket) return;
+  const page = document.querySelector('.container');
+  const overlay = document.createElement('div');
+  overlay.className = 'ticket-scrim';
+  overlay.innerHTML = `<div class="ticket pin" role="dialog" aria-modal="true" aria-labelledby="pinTitle" aria-describedby="pinText" tabindex="-1">
+    <form class="park-card pin-card" novalidate>
+      <button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+      <span class="pin-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H15.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 3.5c-.8.9.8 1.6 0 2.6M12 3.5c-.8.9.8 1.6 0 2.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+      <h2 id="pinTitle" class="pin-title">Usar só durante a pausa</h2>
+      <p id="pinText" class="park-sub">Isto deixa gerar o QR code fora do stand. Escreve o PIN para ligar.</p>
+      <input class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" aria-label="PIN" aria-describedby="pinMsg">
+      <p id="pinMsg" class="pin-msg" role="alert"></p>
+      <button type="submit" class="check-go">Desbloquear</button>
+    </form>
+  </div>`;
+  const $ = s => overlay.querySelector(s);
+  const form = $('.pin-card'), input = $('.pin-input'), msg = $('.pin-msg'), go = $('.check-go');
+  let busy = false;
+  const fail = text => {
+    msg.textContent = text;
+    input.value = '';
+    input.classList.remove('shake'); void input.offsetWidth; input.classList.add('shake');
+    input.focus();
+  };
+  input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); msg.textContent = ''; });
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (busy) return;
+    const pin = input.value;
+    if (pin.length < 4) return fail('O PIN tem pelo menos 4 números.');
+    busy = true; go.disabled = true; go.textContent = 'A confirmar…'; msg.textContent = '';
+    let r = null, data = {};
+    try {
+      r = await fetch(PAUSA_API, { method: 'POST', body: pin, signal: AbortSignal.timeout(10000) });
+      data = await r.json().catch(() => ({}));
+    } catch { r = null; }
+    busy = false; go.disabled = false; go.textContent = 'Desbloquear';
+    if (!closeTicket) return; // fechado entretanto
+    if (r && r.ok && data.ok) { closeTicket(); onOK(); return; }
+    if (!r) fail('Sem ligação. Tenta de novo.');
+    else if (r.status === 401) fail(data.left === 1 ? 'PIN errado. Última tentativa.' : 'PIN errado.');
+    else if (r.status === 429) fail(`Demasiadas tentativas. Espera ${Math.max(1, Math.ceil((data.wait || 600) / 60))} min.`);
+    else if (r.status === 503) fail('O PIN ainda não foi definido no servidor.');
+    else fail('O servidor não respondeu. Tenta de novo.');
+  });
+
+  const onKey = e => { if (e.key === 'Escape') closeTicket(); };
+  closeTicket = () => {
+    closeTicket = null;
+    document.removeEventListener('keydown', onKey);
+    hideFromReaders(page, false);
+    overlay.classList.add('done');
+    setTimeout(() => overlay.remove(), 260);
+    if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+  };
+  overlay.addEventListener('click', e => { if (closeTicket && (e.target === overlay || e.target.closest('.ticket-close'))) closeTicket(); });
+  document.addEventListener('keydown', onKey);
+  hideFromReaders(page, true);
+  document.body.appendChild(overlay);
+  input.focus({ preventScroll: true });
+}
+
 // Chegadas: antes de abrir o QR code, um mapa com o stand do voo e a tua posição diz se já estás no stand certo.
-// É só um aviso: "Continuar" funciona sempre (o GPS pode falhar junto aos edifícios e há stands sem posição).
+// Longe do stand ou com GPS fraco o botão fica bloqueado, a não ser que o interruptor da pausa esteja ligado.
 const STAND_NEAR = 80; // metros à volta do ponto do stand (nariz do avião) que contam como "no stand"
 function showStandCheck(f, tr) {
   if (closeTicket) return;

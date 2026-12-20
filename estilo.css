@@ -225,4 +225,18 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .radar-info{display:flex;justify-content:space-between;gap:12px;margin:8px 0 0;font-weight:600;font-variant-numeric:tabular-nums;} .radar-age{color:var(--ink-2);white-space:nowrap;} .radar.old .radar-age{color:var(--support-ink);}
 @keyframes ticket-fly{from{opacity:0;transform:translateX(-56px);}}
 
+/* Chegadas: PIN da pausa para ligar o QR code fora do stand */
+.pin-card{display:flex;flex-direction:column;align-items:center;text-align:center;margin:0;}
+.pin-icon{display:grid;place-items:center;width:60px;height:60px;margin-top:6px;border-radius:50%;background:var(--support);color:var(--support-ink);box-shadow:inset 0 0 0 1px var(--support-edge);}
+.pin-title{margin:14px 0 0;font-size:1.5rem;font-weight:700;letter-spacing:.01em;}
+.pin-card .park-sub{margin-top:6px;max-width:28ch;}
+.pin-input{width:100%;max-width:240px;margin-top:18px;padding:12px 14px;border:0;border-radius:16px;background:var(--track);color:var(--ink);box-shadow:inset 0 0 0 2px transparent;
+  font:inherit;font-size:1.9rem;font-weight:700;letter-spacing:.4em;text-indent:.4em;text-align:center;font-variant-numeric:tabular-nums;outline:none;transition:box-shadow .2s ease;-webkit-appearance:none;appearance:none;}
+.pin-input:focus{box-shadow:inset 0 0 0 2px var(--amber);}
+.pin-input.shake{animation:pin-shake .38s ease;}
+@keyframes pin-shake{20%,60%{transform:translateX(-8px);}40%,80%{transform:translateX(8px);}}
+.pin-msg{min-height:1.4em;margin:8px 0 0;font-weight:600;color:var(--bad);}
+.pin-card .check-go{margin-top:8px;}
+.pin-card .check-go:disabled{opacity:.7;cursor:default;}
+@media (prefers-reduced-motion:reduce){ .pin-input{animation:none !important;} }
 @media (prefers-reduced-motion:reduce){ .ticket-scrim,.ticket,.ticket-route svg,.ticket-aware,.radar-auto,.map-btn,.map-btn > svg,.park-state,.park-state *,.pick input,.pick input::after{animation:none !important;transition:none !important;} }
