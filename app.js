@@ -669,11 +669,34 @@ function showBreakPin(opener, onOK) {
 
 // Chegadas: antes de abrir o QR code, um mapa com o stand do voo e a tua posição diz se já estás no stand certo.
 // Longe do stand ou com GPS fraco o botão fica bloqueado, a não ser que o interruptor da pausa esteja ligado.
-const STAND_NEAR = 80; // metros à volta do ponto do stand (nariz do avião) que contam como "no stand"
+// Zona de cada stand: um círculo à medida do avião, centrado no avião (não no ponto do nariz).
+const STAND_WIDE = ['404', '412', '415', '422', '425', '503', '504', '505', '602', '605', '608']; // wide-body: A330, A350, 787, 777
+const STAND_R_NARROW = 23, STAND_R_WIDE = 35; // metros: A320/A321 e wide-body
+const STAND_GPS_SLACK = 10; // margem para o erro do GPS, fora do círculo desenhado
+// Stands marcados no nariz do avião: o centro fica 20 m para trás, ao longo da linha de entrada do stand
+const STAND_CENTRE = {
+  '114': [38.768901, -9.130627], '115': [38.769368, -9.130734], '116': [38.769820, -9.130843], '117': [38.770270, -9.130957], '122': [38.771156, -9.131209],
+  '123': [38.771599, -9.131344], '124': [38.772066, -9.131456], '125': [38.772543, -9.131590], '126': [38.772925, -9.131838], '141': [38.773733, -9.131448],
+  '142': [38.774296, -9.131440], '143': [38.774906, -9.131645], '144': [38.775499, -9.131796], '145': [38.776108, -9.131949], '146': [38.776720, -9.132114]
+};
+function standZone(k) {
+  const p = STAND_CENTRE[k] || STAND_POS[k];
+  return p && { lat: p[0], lon: p[1], r: STAND_WIDE.includes(k) ? STAND_R_WIDE : STAND_R_NARROW };
+}
+const distM = (a, b) => { const v = metres(a, b); return Math.hypot(v.x, v.y); };
+// Dentro do círculo desenhado: estás no stand. Na margem do GPS (até 10 m fora): só conta se não estiveres
+// dentro do círculo de outro stand, para a margem nunca dar o stand do lado.
+function inStand(k, me) {
+  const z = standZone(k), d = distM(z, me);
+  if (d <= z.r) return true;
+  if (d > z.r + STAND_GPS_SLACK) return false;
+  return !Object.keys(STAND_POS).some(o => { if (o === k) return false; const oz = standZone(o); return distM(oz, me) <= oz.r; });
+}
 function showStandCheck(f, tr) {
   if (closeTicket) return;
   const page = document.querySelector('.container');
   const stand = String(f.stand || '').trim(), pos = STAND_POS[stand], spot = pos && { lat: pos[0], lon: pos[1] };
+  const zone = spot && standZone(stand); // círculo do avião; spot é o ponto vermelho (o pino)
   const overlay = document.createElement('div');
   overlay.className = 'ticket-scrim';
   overlay.innerHTML = `<div class="ticket park check" role="dialog" aria-modal="true" aria-labelledby="checkTitle" tabindex="-1">
@@ -707,8 +730,8 @@ function showStandCheck(f, tr) {
       layer.replaceChildren();
       const shape = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); layer.append(el); };
       if (spot) {
-        const q = m.onMap(spot);
-        shape('circle', { class: 'check-area', cx: q.x, cy: q.y, r: STAND_NEAR / m.mpp(spot.lat) });
+        const q = m.onMap(zone);
+        shape('circle', { class: 'check-area', cx: q.x, cy: q.y, r: zone.r / m.mpp(zone.lat) });
         m.put(standEl, spot); standEl.hidden = false;
       }
       if (me) {
@@ -720,11 +743,11 @@ function showStandCheck(f, tr) {
   });
   // Enquadra o stand e a tua posição (se estiveres no aeroporto); sem stand conhecido, o aeroporto
   const frame = () => {
-    const w = map.clientWidth, h = map.clientHeight, near = me && spot && Math.hypot(metres(spot, me).x, metres(spot, me).y) < 4000;
+    const w = map.clientWidth, h = map.clientHeight, near = me && spot && distM(zone, me) < 4000;
     const pts = [spot, near && me, !spot && me].filter(Boolean);
     if (!pts.length) pts.push(LIS);
-    const r = spot ? STAND_NEAR / 110574 : 0;
-    if (spot) pts.push({ lat: spot.lat + r, lon: spot.lon }, { lat: spot.lat - r, lon: spot.lon });
+    const r = spot ? (zone.r + 25) / 110574 : 0;
+    if (spot) pts.push({ lat: zone.lat + r, lon: zone.lon }, { lat: zone.lat - r, lon: zone.lon });
     let z = pts.length > 1 ? 18 : 15, a, b;
     for (; z > 12; z--) {
       const q = pts.map(p => m.project(p, z));
@@ -748,10 +771,10 @@ function showStandCheck(f, tr) {
   };
   const update = () => {
     if (!spot) return;
-    const d = Math.hypot(metres(spot, me).x, metres(spot, me).y), acc = Math.round(me.acc), gps = `GPS ±${acc} m`;
+    const d = distM(zone, me), acc = Math.round(me.acc), gps = `GPS ±${acc} m`;
     if (me.acc > PARK_WEAK_GPS) say('weak', `GPS pouco preciso (±${acc} m)`, 'Ainda não dá para confirmar o stand. Espera uns segundos ao ar livre.', 'gps');
-    else if (d <= STAND_NEAR) say('in', `Estás no stand ${stand}`, `A ${farText(d)} do stand · ${gps}`, 'ok');
-    else say('away', `Ainda não estás no stand ${stand}`, `Estás a ${farText(d)} · ${gps}`, 'locked');
+    else if (inStand(stand, me)) say('in', `Estás no stand ${stand}`, `A ${farText(d)} do centro do avião · ${gps}`, 'ok');
+    else say('away', `Ainda não estás no stand ${stand}`, `Estás a ${farText(d)} do avião · ${gps}`, 'locked');
   };
   if (!stand) say('off', 'Sem stand para confirmar', 'O FLIC ainda não tem stand para este voo.', 'plain');
   else if (!spot) say('off', `Stand ${stand} ainda sem posição no mapa`, 'Não dá para confirmar aqui. Confirma o stand no local.', 'plain');
