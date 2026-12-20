@@ -224,6 +224,13 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .radar-stand[hidden]{display:none;} .radar-stand.stand-red{--pin:#C62A30;} .radar-stand.stand-green{--pin:#1D7F47;}
 .radar-stand b{min-width:38px;padding:3px 8px;border-radius:9px;background:var(--pin);color:#fff;font-size:1rem;font-weight:800;line-height:1.15;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px #fff,0 3px 8px rgba(0,0,0,.35);}
 .radar-stand::after{content:"";width:0;height:0;margin-top:1px;border:7px solid transparent;border-top-color:var(--pin);border-bottom:0;filter:drop-shadow(0 2px 1px rgba(0,0,0,.25));}
+.check-reg{color:var(--ink-2);font-weight:600;} .check .park-sub strong{color:var(--ink);font-size:1.1rem;}
+.radar-map.check-map{height:min(300px,40vh);}
+.check-area{fill:rgba(47,107,255,.08);stroke:rgba(47,107,255,.55);stroke-width:2;stroke-dasharray:6 5;}
+.check-go{display:flex;align-items:center;justify-content:center;width:100%;min-height:56px;margin-top:14px;border:0;border-radius:16px;background:#2159E8;color:#fff;font:inherit;font-size:1.15rem;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,background .24s ease,color .24s ease,box-shadow .24s ease;}
+.check-go[data-kind=ok]{background:#1D7F47;box-shadow:0 8px 22px rgba(29,127,71,.32);}
+.check-go[data-kind=anyway]{min-height:48px;background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--track);font-size:1.05rem;}
+.check-go:active{transform:scale(.97);} .check-go:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
 .radar-note{margin:4px 0 0;font-size:.92rem;color:var(--support-ink);font-weight:600;} .radar-note[hidden]{display:none;}
 .radar-credit{position:absolute;right:0;bottom:0;padding:2px 8px;border-radius:8px 0 0 0;background:var(--solid);font-size:.72rem;color:var(--ink-2);} .radar-credit a{color:inherit;}
 .radar-info{display:flex;justify-content:space-between;gap:12px;margin:8px 0 0;font-weight:600;font-variant-numeric:tabular-nums;} .radar-age{color:var(--ink-2);white-space:nowrap;} .radar.old .radar-age{color:var(--support-ink);}

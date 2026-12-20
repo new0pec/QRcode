@@ -211,7 +211,7 @@ function doSearch() { clearTimeout(searchTimeout); renderTable(getFiltered()); }
 function openRow(tr) {
   if (!tr || !tr.dataset.idx) return;
   const f = shownFlights[parseInt(tr.dataset.idx, 10)];
-  if (f) (IS_DEP ? showTicket : selectFlight)(f, tr);
+  if (f) (IS_DEP ? showTicket : showStandCheck)(f, tr);
 }
 document.getElementById('tbody').addEventListener('click', e => { if (!e.target.closest('.pick')) openRow(e.target.closest('tr')); });
 document.getElementById('tbody').addEventListener('change', e => { if (e.target.closest('.pick')) pickRow(e.target); });
@@ -740,6 +740,126 @@ function showPark(opener) {
     setTimeout(() => overlay.remove(), 260);
     if (opener.isConnected) opener.focus({ preventScroll: true });
   };
+  overlay.addEventListener('click', e => { if (closeTicket && (e.target === overlay || e.target.closest('.ticket-close'))) closeTicket(); });
+  document.addEventListener('keydown', onKey);
+  hideFromReaders(page, true);
+  document.body.appendChild(overlay);
+  $('.ticket').focus({ preventScroll: true });
+  frame();
+}
+
+// Chegadas: antes de abrir o QR code, um mapa com o stand do voo e a tua posição diz se já estás no stand certo.
+// É só um aviso: "Continuar" funciona sempre (o GPS pode falhar junto aos edifícios e há stands sem posição).
+const STAND_NEAR = 80; // metros à volta do ponto do stand (nariz do avião) que contam como "no stand"
+function showStandCheck(f, tr) {
+  if (closeTicket) return;
+  const page = document.querySelector('.container');
+  const stand = String(f.stand || '').trim(), pos = STAND_POS[stand], spot = pos && { lat: pos[0], lon: pos[1] };
+  const overlay = document.createElement('div');
+  overlay.className = 'ticket-scrim';
+  overlay.innerHTML = `<div class="ticket park check" role="dialog" aria-modal="true" aria-labelledby="checkTitle" tabindex="-1">
+    <div class="park-card">
+      <div class="ticket-head"><h2 id="checkTitle">${esc(f.fullFlight)}</h2><span class="check-reg">${esc([f.registration, f.place].filter(Boolean).join(' · '))}</span></div>
+      <button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+      <p class="park-sub">${stand ? `Confirma que estás no stand <strong>${esc(stand)}</strong>` : 'Voo sem stand atribuído'}</p>
+      <div class="park-state" data-state="wait" role="status">
+        <span class="park-badge" aria-hidden="true"></span>
+        <span class="park-words"><strong class="park-title">A procurar a tua posição…</strong><span class="park-detail">Permite a localização se o Safari perguntar.</span></span>
+      </div>
+      <div class="radar park-radar">
+        <div class="radar-map park-map check-map"><div class="radar-tiles"></div><svg class="park-layer" aria-hidden="true"></svg>
+          <span class="radar-stand" hidden><b></b></span><span class="park-me" hidden></span>
+          <button type="button" class="radar-auto" aria-label="Voltar a enquadrar"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><path d="M8 .8v2.6M8 12.6v2.6M.8 8h2.6M12.6 8h2.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Auto</button>
+          <small class="radar-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></small></div>
+      </div>
+      <button type="button" class="check-go">Continuar para o QR code</button>
+    </div>
+  </div>`;
+  const $ = s => overlay.querySelector(s);
+  const box = $('.park-radar'), map = $('.check-map'), layer = $('.park-layer'), meEl = $('.park-me'), standEl = $('.radar-stand'), state = $('.park-state'), go = $('.check-go');
+  const NS = 'http://www.w3.org/2000/svg';
+  if (stand) { standEl.querySelector('b').textContent = stand; standEl.classList.add(standClass(stand) || 'stand-plain'); }
+  let me = null, watch = null;
+  const m = tileMap(map, $('.radar-tiles'), {
+    maxZ: 19,
+    onTakeOver: () => box.classList.add('manual'),
+    onDraw: () => {
+      layer.setAttribute('viewBox', `0 0 ${map.clientWidth} ${map.clientHeight}`);
+      layer.replaceChildren();
+      const shape = (tag, attrs) => { const el = document.createElementNS(NS, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); layer.append(el); };
+      if (spot) {
+        const q = m.onMap(spot);
+        shape('circle', { class: 'check-area', cx: q.x, cy: q.y, r: STAND_NEAR / m.mpp(spot.lat) });
+        m.put(standEl, spot); standEl.hidden = false;
+      }
+      if (me) {
+        const q = m.onMap(me);
+        shape('circle', { class: 'park-acc', cx: q.x, cy: q.y, r: me.acc / m.mpp(me.lat) });
+        m.put(meEl, me); meEl.hidden = false;
+      }
+    },
+  });
+  // Enquadra o stand e a tua posição (se estiveres no aeroporto); sem stand conhecido, o aeroporto
+  const frame = () => {
+    const w = map.clientWidth, h = map.clientHeight, near = me && spot && Math.hypot(metres(spot, me).x, metres(spot, me).y) < 4000;
+    const pts = [spot, near && me, !spot && me].filter(Boolean);
+    if (!pts.length) pts.push(LIS);
+    const r = spot ? STAND_NEAR / 110574 : 0;
+    if (spot) pts.push({ lat: spot.lat + r, lon: spot.lon }, { lat: spot.lat - r, lon: spot.lon });
+    let z = pts.length > 1 ? 18 : 15, a, b;
+    for (; z > 12; z--) {
+      const q = pts.map(p => m.project(p, z));
+      a = { x: Math.min(...q.map(p => p.x)), y: Math.min(...q.map(p => p.y)) };
+      b = { x: Math.max(...q.map(p => p.x)), y: Math.max(...q.map(p => p.y)) };
+      if (b.x - a.x <= w - 70 && b.y - a.y <= h - 80) break;
+    }
+    m.view = { z, x: Math.round((a.x + b.x) / 2 - w / 2), y: Math.round((a.y + b.y) / 2 - h / 2) };
+    m.render();
+  };
+  // ok: estás no stand (botão verde); away: aviso e "Continuar mesmo assim"; o resto: botão normal
+  const say = (kind, title, detail, button) => {
+    state.dataset.state = kind === 'away' ? 'near' : kind;
+    $('.park-title').textContent = title;
+    $('.park-detail').textContent = detail;
+    go.dataset.kind = button;
+    go.textContent = button === 'anyway' ? 'Continuar mesmo assim' : 'Continuar para o QR code';
+  };
+  const update = () => {
+    if (!spot) return;
+    const d = Math.hypot(metres(spot, me).x, metres(spot, me).y), acc = Math.round(me.acc), gps = `GPS ±${acc} m`;
+    if (me.acc > PARK_WEAK_GPS) say('weak', `GPS pouco preciso (±${acc} m)`, 'Ainda não dá para confirmar o stand. Espera uns segundos ao ar livre.', 'anyway');
+    else if (d <= STAND_NEAR) say('in', `Estás no stand ${stand}`, `A ${farText(d)} do stand · ${gps}`, 'ok');
+    else say('away', `Ainda não estás no stand ${stand}`, `Estás a ${farText(d)} · ${gps}. Confirma o stand antes de continuar.`, 'anyway');
+  };
+  if (!stand) say('off', 'Sem stand para confirmar', 'O FLIC ainda não tem stand para este voo.', 'plain');
+  else if (!spot) say('off', `Stand ${stand} ainda sem posição no mapa`, 'Não dá para confirmar aqui. Confirma o stand no local.', 'plain');
+  if (!navigator.geolocation) { if (spot) say('off', 'Sem localização', 'Este browser não dá a posição. Confirma o stand no local.', 'plain'); }
+  else watch = navigator.geolocation.watchPosition(g => {
+    const first = !me;
+    me = { lat: g.coords.latitude, lon: g.coords.longitude, acc: g.coords.accuracy || 999 };
+    update();
+    const q = m.onMap(me);
+    if (!m.manual && (first || q.x < 24 || q.y < 24 || q.x > map.clientWidth - 24 || q.y > map.clientHeight - 24)) frame(); else m.render();
+  }, err => {
+    if (!spot) return;
+    if (err.code === 1) say('off', 'Localização desligada', 'Para confirmar o stand, permite a localização ao Safari (Definições › Privacidade › Localização).', 'plain');
+    else if (!me) say('wait', 'Ainda sem posição GPS', 'A tentar de novo…', 'plain');
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  $('.radar-auto').addEventListener('click', () => { m.manual = false; box.classList.remove('manual'); frame(); });
+
+  const onKey = e => { if (e.key === 'Escape' && !confirmOpen) closeTicket(); };
+  closeTicket = () => {
+    closeTicket = null;
+    if (watch !== null) navigator.geolocation.clearWatch(watch);
+    m.stop();
+    document.removeEventListener('keydown', onKey);
+    hideFromReaders(page, false);
+    overlay.classList.add('done');
+    setTimeout(() => overlay.remove(), 260);
+    if (tr && tr.isConnected) tr.focus({ preventScroll: true });
+  };
+  // Continuar: copia e abre o QR code no próprio toque, como antes (o Safari só deixa fazê-lo durante um toque)
+  go.addEventListener('click', () => { closeTicket(); selectFlight(f, tr); });
   overlay.addEventListener('click', e => { if (closeTicket && (e.target === overlay || e.target.closest('.ticket-close'))) closeTicket(); });
   document.addEventListener('keydown', onKey);
   hideFromReaders(page, true);
