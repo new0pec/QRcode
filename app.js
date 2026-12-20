@@ -530,6 +530,13 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
 const PARK_ZONES = [
   { name: 'Stand 600', lat: 38.771578, lon: -9.135532, r: 12.5 },
   { name: 'Stand 601', lat: 38.771510, lon: -9.135996, r: 12.5 },
+  { name: 'Stand 603', lat: 38.771451, lon: -9.136438, r: 12.5 },
+  { name: 'Stand 604', lat: 38.771434, lon: -9.136919, r: 12.5 },
+  { name: 'Stand 605', lat: 38.771193, lon: -9.137111, r: 12.5 },
+  { name: 'Stand 606', lat: 38.771361, lon: -9.137373, r: 12.5 },
+  { name: 'Stand 607', lat: 38.771285, lon: -9.137828, r: 12.5 },
+  { name: 'Stand 608', lat: 38.771003, lon: -9.137990, r: 12.5 },
+  { name: 'Stand 609', lat: 38.771209, lon: -9.138279, r: 12.5 },
 ];
 const PARK_WEAK_GPS = 40; // com uma margem de erro maior do que esta (metros) não se diz se está dentro ou fora
 // Posição de b em metros a partir de a (x para leste, y para norte); chega para distâncias dentro do aeroporto
