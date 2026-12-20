@@ -216,6 +216,7 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .check-reg{color:var(--ink-2);font-weight:600;} .check .park-sub strong{color:var(--ink);font-size:1.1rem;}
 .radar-map.check-map{height:min(300px,40vh);}
 .check-area{fill:rgba(47,107,255,.08);stroke:rgba(47,107,255,.55);stroke-width:2;stroke-dasharray:6 5;}
+.check-break{fill:rgba(245,165,36,.10);stroke:rgba(245,165,36,.85);stroke-width:2.5;stroke-dasharray:8 6;}
 .check-go{display:flex;align-items:center;justify-content:center;width:100%;min-height:56px;margin-top:14px;border:0;border-radius:16px;background:#2159E8;color:#fff;font:inherit;font-size:1.15rem;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s ease,background .24s ease,color .24s ease,box-shadow .24s ease;}
 .check-go[data-kind=ok]{background:#1D7F47;box-shadow:0 8px 22px rgba(29,127,71,.32);}
 .check-go[data-kind=locked],.check-go[data-kind=gps]{min-height:56px;background:var(--support);color:var(--support-ink);box-shadow:inset 0 0 0 2px var(--support-edge);cursor:default;font-size:1.05rem;padding:0 14px;text-align:center;}

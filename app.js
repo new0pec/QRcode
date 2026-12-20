@@ -233,7 +233,7 @@ document.getElementById('filterToggle').addEventListener('change', e => {
   if (!sw.checked) { offStandOK = false; showToast('QR code só no stand'); return; }
   // Ligar pede o PIN da pausa; o interruptor só fica ligado se o servidor o aceitar
   sw.checked = false;
-  showBreakPin(sw, () => { sw.checked = true; offStandOK = true; showToast('QR code fora do stand: permitido'); });
+  showBreakPin(sw, () => { sw.checked = true; offStandOK = true; showToast('QR code na zona da pausa: permitido'); });
 });
 document.getElementById('refreshBtn').addEventListener('click', () => loadFlights());
 loadFlights();
@@ -614,7 +614,7 @@ function showBreakPin(opener, onOK) {
       <button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
       <span class="pin-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H15.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 3.5c-.8.9.8 1.6 0 2.6M12 3.5c-.8.9.8 1.6 0 2.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
       <h2 id="pinTitle" class="pin-title">Usar só durante a pausa</h2>
-      <p id="pinText" class="park-sub">Isto deixa gerar o QR code fora do stand. Escreve o PIN para ligar.</p>
+      <p id="pinText" class="park-sub">Isto deixa gerar o QR code fora do stand, só dentro da zona da pausa. Escreve o PIN para ligar.</p>
       <input class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" aria-label="PIN" aria-describedby="pinMsg">
       <p id="pinMsg" class="pin-msg" role="alert"></p>
       <button type="submit" class="check-go">Desbloquear</button>
@@ -692,6 +692,9 @@ function inStand(k, me) {
   if (d > z.r + STAND_GPS_SLACK) return false;
   return !Object.keys(STAND_POS).some(o => { if (o === k) return false; const oz = standZone(o); return distM(oz, me) <= oz.r; });
 }
+// Zona da pausa: com o interruptor ligado, o QR code fora do stand só se gera dentro deste círculo (junto aos stands 114–117)
+const BREAK_ZONE = { lat: 38.769344, lon: -9.130650, r: 150 };
+const inBreakZone = me => distM(BREAK_ZONE, me) <= BREAK_ZONE.r;
 function showStandCheck(f, tr) {
   if (closeTicket) return;
   const page = document.querySelector('.container');
@@ -734,6 +737,10 @@ function showStandCheck(f, tr) {
         shape('circle', { class: 'check-area', cx: q.x, cy: q.y, r: zone.r / m.mpp(zone.lat) });
         m.put(standEl, spot); standEl.hidden = false;
       }
+      if (offStandOK) {
+        const q = m.onMap(BREAK_ZONE);
+        shape('circle', { class: 'check-break', cx: q.x, cy: q.y, r: BREAK_ZONE.r / m.mpp(BREAK_ZONE.lat) });
+      }
       if (me) {
         const q = m.onMap(me);
         shape('circle', { class: 'park-acc', cx: q.x, cy: q.y, r: me.acc / m.mpp(me.lat) });
@@ -748,6 +755,8 @@ function showStandCheck(f, tr) {
     if (!pts.length) pts.push(LIS);
     const r = spot ? (zone.r + 25) / 110574 : 0;
     if (spot) pts.push({ lat: zone.lat + r, lon: zone.lon }, { lat: zone.lat - r, lon: zone.lon });
+    // Pausa ligada e fora do stand: mostra também a zona da pausa
+    if (offStandOK && spot && me && !inStand(stand, me)) { const br = BREAK_ZONE.r / 110574; pts.push({ lat: BREAK_ZONE.lat + br, lon: BREAK_ZONE.lon }, { lat: BREAK_ZONE.lat - br, lon: BREAK_ZONE.lon }); }
     let z = pts.length > 1 ? 18 : 15, a, b;
     for (; z > 12; z--) {
       const q = pts.map(p => m.project(p, z));
@@ -759,21 +768,23 @@ function showStandCheck(f, tr) {
     m.render();
   };
   // ok: estás no stand (botão verde); locked: longe do stand, bloqueado até lá chegares; gps: GPS fraco,
-  // bloqueado até a posição ficar precisa; free: interruptor ligado, deixa continuar fora do stand; o resto (sem stand, sem posição, sem localização): botão normal
+  // bloqueado até a posição ficar precisa; free: interruptor ligado e dentro da zona da pausa, deixa continuar fora do stand;
+  // o resto (sem stand, sem posição, sem localização): botão normal
   const say = (kind, title, detail, button) => {
-    if (offStandOK && (button === 'locked' || button === 'gps')) button = 'free';
     state.dataset.state = kind === 'away' ? 'near' : kind;
     $('.park-title').textContent = title;
     $('.park-detail').textContent = detail;
     go.dataset.kind = button;
     go.disabled = button === 'locked' || button === 'gps';
-    go.textContent = button === 'locked' ? 'Vai para o stand para gerar o QR code!' : button === 'gps' ? 'À espera de GPS preciso…' : button === 'free' ? 'Continuar fora do stand' : 'Continuar para o QR code';
+    go.textContent = button === 'locked' ? (offStandOK ? 'Vai para o stand ou para a zona da pausa' : 'Vai para o stand para gerar o QR code!') : button === 'gps' ? 'À espera de GPS preciso…' : button === 'free' ? 'Continuar fora do stand' : 'Continuar para o QR code';
   };
   const update = () => {
     if (!spot) return;
     const d = distM(zone, me), acc = Math.round(me.acc), gps = `GPS ±${acc} m`;
     if (me.acc > PARK_WEAK_GPS) say('weak', `GPS pouco preciso (±${acc} m)`, 'Ainda não dá para confirmar o stand. Espera uns segundos ao ar livre.', 'gps');
     else if (inStand(stand, me)) say('in', `Estás no stand ${stand}`, `A ${farText(d)} do centro do avião · ${gps}`, 'ok');
+    else if (offStandOK && inBreakZone(me)) say('away', 'Estás na zona da pausa', `Fora do stand ${stand}, a ${farText(d)} do avião · ${gps}`, 'free');
+    else if (offStandOK) say('away', `Fora do stand ${stand} e da zona da pausa`, `Estás a ${farText(d)} do avião · ${gps}`, 'locked');
     else say('away', `Ainda não estás no stand ${stand}`, `Estás a ${farText(d)} do avião · ${gps}`, 'locked');
   };
   if (!stand) say('off', 'Sem stand para confirmar', 'O FLIC ainda não tem stand para este voo.', 'plain');
