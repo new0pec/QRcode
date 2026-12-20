@@ -658,20 +658,22 @@ function showStandCheck(f, tr) {
     m.view = { z, x: Math.round((a.x + b.x) / 2 - w / 2), y: Math.round((a.y + b.y) / 2 - h / 2) };
     m.render();
   };
-  // ok: estás no stand (botão verde); away: aviso e "Continuar mesmo assim"; o resto: botão normal
+  // ok: estás no stand (botão verde); locked: longe do stand, o botão fica bloqueado até lá chegares;
+  // anyway: GPS fraco, dá para continuar; o resto (sem stand, sem posição, sem localização): botão normal
   const say = (kind, title, detail, button) => {
     state.dataset.state = kind === 'away' ? 'near' : kind;
     $('.park-title').textContent = title;
     $('.park-detail').textContent = detail;
     go.dataset.kind = button;
-    go.textContent = button === 'anyway' ? 'Continuar mesmo assim' : 'Continuar para o QR code';
+    go.disabled = button === 'locked';
+    go.textContent = button === 'locked' ? 'Vai para o stand para gerar o QR code!' : button === 'anyway' ? 'Continuar mesmo assim' : 'Continuar para o QR code';
   };
   const update = () => {
     if (!spot) return;
     const d = Math.hypot(metres(spot, me).x, metres(spot, me).y), acc = Math.round(me.acc), gps = `GPS ±${acc} m`;
     if (me.acc > PARK_WEAK_GPS) say('weak', `GPS pouco preciso (±${acc} m)`, 'Ainda não dá para confirmar o stand. Espera uns segundos ao ar livre.', 'anyway');
     else if (d <= STAND_NEAR) say('in', `Estás no stand ${stand}`, `A ${farText(d)} do stand · ${gps}`, 'ok');
-    else say('away', `Ainda não estás no stand ${stand}`, `Estás a ${farText(d)} · ${gps}. Confirma o stand antes de continuar.`, 'anyway');
+    else say('away', `Ainda não estás no stand ${stand}`, `Estás a ${farText(d)} · ${gps}`, 'locked');
   };
   if (!stand) say('off', 'Sem stand para confirmar', 'O FLIC ainda não tem stand para este voo.', 'plain');
   else if (!spot) say('off', `Stand ${stand} ainda sem posição no mapa`, 'Não dá para confirmar aqui. Confirma o stand no local.', 'plain');
@@ -701,7 +703,7 @@ function showStandCheck(f, tr) {
     if (tr && tr.isConnected) tr.focus({ preventScroll: true });
   };
   // Continuar: copia e abre o QR code no próprio toque, como antes (o Safari só deixa fazê-lo durante um toque)
-  go.addEventListener('click', () => { closeTicket(); selectFlight(f, tr); });
+  go.addEventListener('click', () => { if (go.disabled) return; closeTicket(); selectFlight(f, tr); });
   overlay.addEventListener('click', e => { if (closeTicket && (e.target === overlay || e.target.closest('.ticket-close'))) closeTicket(); });
   document.addEventListener('keydown', onKey);
   hideFromReaders(page, true);
