@@ -366,16 +366,46 @@ function tileMap(map, tiles, { maxZ = 17, onDraw = () => {}, onTakeOver = () => 
   return m;
 }
 
+// Posição de cada stand (onde o avião pára), do OpenStreetMap (© contribuidores do OpenStreetMap, licença ODbL).
+// Os que faltam aparecem no cartão como "ainda sem posição no mapa".
+const STAND_POS = {
+  '102': [38.765065, -9.132227], '103': [38.765145, -9.131754], '104': [38.766459, -9.129603], '105': [38.766824, -9.129705], '106': [38.767202, -9.129776],
+  '107': [38.767635, -9.129957], '108': [38.767894, -9.130268], '114': [38.768942, -9.130402], '115': [38.769392, -9.130501], '116': [38.769839, -9.130618],
+  '117': [38.770295, -9.130741], '122': [38.771168, -9.130977], '123': [38.771621, -9.131118], '125': [38.77257, -9.131373], '126': [38.772992, -9.131472],
+  '141': [38.77377, -9.131173], '142': [38.774324, -9.131215], '143': [38.77493, -9.131341], '144': [38.775521, -9.131537], '145': [38.776127, -9.13169],
+  '146': [38.776596, -9.131912], '147': [38.776626, -9.13111], '200': [38.764774, -9.135869], '201': [38.76464, -9.136089], '202': [38.7646, -9.136349],
+  '203': [38.764528, -9.136807], '204': [38.764421, -9.137043], '205': [38.764449, -9.137311], '206': [38.764377, -9.137767], '207': [38.764271, -9.137999],
+  '208': [38.764298, -9.138272], '209': [38.764397, -9.138764], '221': [38.764635, -9.133361], '222': [38.764989, -9.13349], '223': [38.765342, -9.133619],
+  '225': [38.766045, -9.133875], '231': [38.766188, -9.13186], '232': [38.766043, -9.132115], '233': [38.766095, -9.132424], '301': [38.767199, -9.139455],
+  '302': [38.767594, -9.139575], '401': [38.767376, -9.139188], '402': [38.767828, -9.139298], '403': [38.768209, -9.139539], '404': [38.768376, -9.139583],
+  '405': [38.768585, -9.139639], '411': [38.767644, -9.136836], '412': [38.767855, -9.136718], '413': [38.768012, -9.136947], '414': [38.768428, -9.137073],
+  '415': [38.768636, -9.13698], '416': [38.768814, -9.13704], '421': [38.769246, -9.137315], '422': [38.769446, -9.13716], '423': [38.769598, -9.137407],
+  '424': [38.769953, -9.1375], '425': [38.770158, -9.137421], '426': [38.770322, -9.137596], '501': [38.767766, -9.135817], '502': [38.768229, -9.135967],
+  '503': [38.768793, -9.136113], '504': [38.769445, -9.136204], '600': [38.771271, -9.135479], '601': [38.771208, -9.135899], '602': [38.772284, -9.135784],
+  '603': [38.771138, -9.136359], '605': [38.772146, -9.136598], '606': [38.770998, -9.137283], '607': [38.770929, -9.137737], '608': [38.772008, -9.137411],
+  '609': [38.770861, -9.138183], '701': [38.777993, -9.132524], '702': [38.77834, -9.132587], '703': [38.778662, -9.132732], '704': [38.778948, -9.133057],
+  '705': [38.77878, -9.13195], '706': [38.778418, -9.131719], '801': [38.779438, -9.129926], '802': [38.779836, -9.129613], '803': [38.780275, -9.12926],
+  '804': [38.780621, -9.128864], '805': [38.780915, -9.128601], '806': [38.781219, -9.128379],
+};
+
 // Só nas Chegadas: mapa pequeno com a posição real do avião. A posição vem dos recetores ADS-B
 // (adsb.fi e adsb.lol) através da função em radar/api/posicao.js. Devolve a função que o desliga.
 const RADAR_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/api/posicao' : 'https://qrcode-radar.vercel.app/api/posicao';
 const LIS = { lat: 38.7742, lon: -9.1342 };
 const RADAR_EVERY = 15 * 1000;
 const SOURCE_URL = { 'adsb.fi': 'https://adsb.fi', 'adsb.lol': 'https://adsb.lol' };
-function startRadar(box, reg) {
+function startRadar(box, reg, stand) {
   const $ = s => box.querySelector(s);
   const map = $('.radar-map'), planeEl = $('.radar-plane'), lisEl = $('.radar-lis'), text = $('.radar-text'), age = $('.radar-age'), source = $('.radar-source');
-  let plane = null, stopped = false, timer = null, busy = false, askedAt = 0, offset = 0;
+  let plane = null, stopped = false, timer = null, busy = false, askedAt = 0, offset = 0, me = null, watch = null;
+  // O stand do voo: um alfinete no mapa, na cor da lista. Sem posição conhecida, uma nota por baixo do mapa
+  const standEl = $('.radar-stand'), meEl = $('.radar-me'), pos = STAND_POS[stand], spot = pos && { lat: pos[0], lon: pos[1] };
+  if (stand) {
+    standEl.querySelector('b').textContent = stand;
+    standEl.classList.add(standClass(stand) || 'stand-plain');
+    if (!spot) { const note = $('.radar-note'); note.textContent = `Stand ${stand} ainda sem posição no mapa`; note.hidden = false; }
+  }
+  const nearLis = p => p && Math.hypot(metres(LIS, p).x, metres(LIS, p).y) < 4000;
   // Entre duas leituras o avião avança com a velocidade e o rumo reais, no máximo durante um minuto
   const place = () => {
     const secs = Math.max(0, Math.min(60, (Date.now() + offset - plane.at) / 1000));
@@ -385,7 +415,12 @@ function startRadar(box, reg) {
   };
   const m = tileMap(map, $('.radar-tiles'), {
     maxZ: 17,
-    onDraw: () => { m.put(lisEl, LIS); if (plane) m.put(planeEl, place()); },
+    onDraw: () => {
+      m.put(lisEl, LIS);
+      if (plane) m.put(planeEl, place());
+      if (spot) { m.put(standEl, spot); standEl.hidden = false; }
+      if (me) { m.put(meEl, me); meEl.hidden = false; }
+    },
     onTakeOver: () => box.classList.add('manual'),
   });
   // Enquadra o avião e Lisboa; se estiver no aeroporto aproxima até se ver a placa
@@ -397,10 +432,25 @@ function startRadar(box, reg) {
     if (!atLis) for (z = 13; z > 1 && (gap(z).x > w - 110 || gap(z).y > h - 90); z--);
     return { z, atLis };
   };
+  // No aeroporto (ou sem sinal do avião) mostra o stand, o avião e a tua posição juntos, o mais perto possível
+  const around = pts => {
+    const w = map.clientWidth, h = map.clientHeight;
+    let z = 17, a, b;
+    for (; z > 13; z--) {
+      const q = pts.map(p => m.project(p, z));
+      a = { x: Math.min(...q.map(p => p.x)), y: Math.min(...q.map(p => p.y)) };
+      b = { x: Math.max(...q.map(p => p.x)), y: Math.max(...q.map(p => p.y)) };
+      if (b.x - a.x <= w - 110 && b.y - a.y <= h - 90) break;
+    }
+    return { z, a, b };
+  };
   const frame = p => {
-    const w = map.clientWidth, h = map.clientHeight, { z, atLis } = p ? fit(p) : { z: 8, atLis: false };
-    const a = m.project(p || LIS, z), b = atLis ? a : m.project(LIS, z);
-    m.view = { z, x: Math.round((a.x + b.x) / 2 - w / 2), y: Math.round((a.y + b.y) / 2 - h / 2), w, atLis, seen: !!p };
+    const w = map.clientWidth, h = map.clientHeight, { z: zFit, atLis } = p ? fit(p) : { z: 8, atLis: false };
+    const local = spot && (atLis || !p) ? [p, spot, nearLis(me) && me].filter(Boolean) : null;
+    let z = zFit, a, b;
+    if (local) ({ z, a, b } = around(local));
+    else { a = m.project(p || LIS, z); b = atLis ? a : m.project(LIS, z); }
+    m.view = { z, x: Math.round((a.x + b.x) / 2 - w / 2), y: Math.round((a.y + b.y) / 2 - h / 2), w, atLis: !!local || atLis, seen: !!p };
     m.render();
   };
   const since = secs => secs < 60 ? `há ${Math.round(secs)} s` : `há ${Math.floor(secs / 60)} min`;
@@ -408,7 +458,7 @@ function startRadar(box, reg) {
     if (!plane) return;
     const p = place(), q = m.onMap(p), want = fit(p), view = m.view;
     // Volta a enquadrar na primeira posição, quando o avião se aproxima do aeroporto ou quando chega à margem
-    if (!m.manual && (!view.seen || want.atLis !== view.atLis || want.z > view.z + 1 || view.w !== map.clientWidth || q.x < 26 || q.y < 26 || q.x > map.clientWidth - 26 || q.y > map.clientHeight - 40)) frame(p);
+    if (!m.manual && (!view.seen || want.atLis !== view.atLis || (!spot && want.z > view.z + 1) || view.w !== map.clientWidth || q.x < 26 || q.y < 26 || q.x > map.clientWidth - 26 || q.y > map.clientHeight - 40)) frame(p);
     m.put(planeEl, p);
     // Sem rumo conhecido mostra um ponto, para não apontar o avião para o lado errado
     planeEl.classList.toggle('dot', plane.track === null);
@@ -428,7 +478,7 @@ function startRadar(box, reg) {
       source.textContent = plane.source; source.href = SOURCE_URL[plane.source] || '#'; source.hidden = !SOURCE_URL[plane.source];
       box.dataset.state = 'on';
       draw();
-    } else if (!plane) { box.dataset.state = 'none'; text.textContent = 'Sem sinal: sobre o mar ou desligado'; }
+    } else if (!plane) { box.dataset.state = 'none'; text.textContent = spot ? `Sem sinal do avião · a mostrar o stand ${stand}` : 'Sem sinal: sobre o mar ou desligado'; }
   };
   const ask = async () => {
     if (busy || stopped || document.hidden || confirmOpen || Date.now() - askedAt < RADAR_EVERY) return;
@@ -449,18 +499,28 @@ function startRadar(box, reg) {
     frame(plane ? place() : null);
   });
 
+  if (navigator.geolocation && navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then(r => {
+    if (r.state !== 'granted' || stopped) return;
+    let first = true;
+    watch = navigator.geolocation.watchPosition(g => {
+      me = { lat: g.coords.latitude, lon: g.coords.longitude };
+      if (first && !m.manual && nearLis(me) && (!plane || m.view.atLis)) frame(plane ? place() : null); else m.render();
+      first = false;
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 5000 });
+  }).catch(() => {});
   text.textContent = 'A localizar o avião…';
   frame(null);
   ask();
   timer = setInterval(() => { ask(); draw(); }, 1000);
-  return () => { stopped = true; m.stop(); clearInterval(timer); };
+  return () => { stopped = true; m.stop(); clearInterval(timer); if (watch !== null) navigator.geolocation.clearWatch(watch); };
 }
 const radarBox = `<div class="radar" data-state="wait">
-  <div class="radar-map"><div class="radar-tiles"></div><span class="radar-lis"><i></i>LIS</span>
+  <div class="radar-map"><div class="radar-tiles"></div><span class="radar-lis"><i></i>LIS</span><span class="radar-stand" hidden><b></b></span><span class="radar-me park-me" hidden></span>
     <span class="radar-plane"><svg width="34" height="34" viewBox="3 1 20 20" aria-hidden="true"><path d="M13 3c.7 0 1.2.6 1.2 1.4V9l6.3 3.6v1.7l-6.3-1.8v3.8l1.8 1.4V19L13 18.2l-3 .8v-1.3l1.8-1.4v-3.8l-6.3 1.8v-1.7L11.8 9V4.4C11.8 3.6 12.3 3 13 3z"/></svg></span>
     <button type="button" class="radar-auto" aria-label="Voltar a mostrar o avião e Lisboa"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><path d="M8 .8v2.6M8 12.6v2.6M.8 8h2.6M12.6 8h2.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Auto</button>
     <small class="radar-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> <a class="radar-source" target="_blank" rel="noopener" hidden></a></small></div>
   <p class="radar-info"><span class="radar-text" aria-live="polite"></span><span class="radar-age"></span></p>
+  <p class="radar-note" hidden></p>
 </div>`;
 
 // Não se usa "inert" para bloquear a página por baixo dos avisos: no iPhone (Safari) uma zona que foi inert pode
@@ -522,7 +582,7 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
   hideFromReaders(page, true);
   document.body.appendChild(overlay);
   overlay.querySelector('.ticket').focus({ preventScroll: true });
-  if (radar) stopRadar = startRadar(overlay.querySelector('.radar'), f.registration);
+  if (radar) stopRadar = startRadar(overlay.querySelector('.radar'), f.registration, stand);
 }
 
 // Zonas seguras para estacionar veículos grandes. Cada zona é um círculo (centro lat/lon e raio r em metros) ou uma área
@@ -599,7 +659,7 @@ function showPark(opener) {
     maxZ: 20,
     onTakeOver: () => box.classList.add('manual'),
     onDraw: () => {
-      const w = map.clientWidth, h = map.clientHeight, showNames = m.view.z >= 16;
+      const w = map.clientWidth, h = map.clientHeight, showNames = m.view.z >= 16, taken = [];
       layer.setAttribute('viewBox', `0 0 ${w} ${h}`);
       layer.replaceChildren();
       labels.replaceChildren();
@@ -612,6 +672,10 @@ function showPark(opener) {
         if (showNames) {
           const tag = document.createElement('span'), q = m.onMap(zoneCentre(z));
           const top = c ? Math.min(...c.map(p => m.onMap(p).y)) : q.y - z.r / m.mpp(z.lat);
+          // Nomes que se sobrepõem a outro já escrito ficam de fora (ao afastar o mapa, as zonas ficam juntas)
+          const area = { x: q.x - 40, y: top - 22, w: 80, h: 20 };
+          if (taken.some(t => Math.abs(t.x - area.x) < area.w && Math.abs(t.y - area.y) < area.h)) return;
+          taken.push(area);
           tag.textContent = z.name; tag.style.left = `${q.x}px`; tag.style.top = `${top - 4}px`; labels.append(tag);
         }
       });

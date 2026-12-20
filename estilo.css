@@ -220,6 +220,11 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .radar-plane.dot svg{display:none;} .radar-plane.dot::after{content:"";width:16px;height:16px;border-radius:50%;background:#F5A524;border:2px solid #0B1B33;}
 .radar-plane svg{transform:rotate(var(--turn,0deg));fill:#F5A524;stroke:#0B1B33;stroke-width:.9;paint-order:stroke;overflow:visible;} .radar:not([data-state=on]) .radar-plane{display:none;} .radar.old .radar-plane{opacity:.55;}
 .radar-lis{height:0;display:flex;align-items:center;gap:5px;margin-left:-6px;font-size:.85rem;font-weight:700;color:var(--ink);text-shadow:0 0 3px var(--solid),0 0 3px var(--solid),0 0 4px var(--solid);} .radar-lis i{width:12px;height:12px;border-radius:50%;background:#2159E8;border:2px solid #fff;}
+.radar-stand{position:absolute;z-index:2;display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:none;--pin:#0B1B33;}
+.radar-stand[hidden]{display:none;} .radar-stand.stand-red{--pin:#C62A30;} .radar-stand.stand-green{--pin:#1D7F47;}
+.radar-stand b{min-width:38px;padding:3px 8px;border-radius:9px;background:var(--pin);color:#fff;font-size:1rem;font-weight:800;line-height:1.15;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px #fff,0 3px 8px rgba(0,0,0,.35);}
+.radar-stand::after{content:"";width:0;height:0;margin-top:1px;border:7px solid transparent;border-top-color:var(--pin);border-bottom:0;filter:drop-shadow(0 2px 1px rgba(0,0,0,.25));}
+.radar-note{margin:4px 0 0;font-size:.92rem;color:var(--support-ink);font-weight:600;} .radar-note[hidden]{display:none;}
 .radar-credit{position:absolute;right:0;bottom:0;padding:2px 8px;border-radius:8px 0 0 0;background:var(--solid);font-size:.72rem;color:var(--ink-2);} .radar-credit a{color:inherit;}
 .radar-info{display:flex;justify-content:space-between;gap:12px;margin:8px 0 0;font-weight:600;font-variant-numeric:tabular-nums;} .radar-age{color:var(--ink-2);white-space:nowrap;} .radar.old .radar-age{color:var(--support-ink);}
 @keyframes ticket-fly{from{opacity:0;transform:translateX(-56px);}}
