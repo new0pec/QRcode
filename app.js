@@ -18,7 +18,7 @@ let offStandOK = false;
 function applyTheme() {
   const h = new Date().getHours(), day = h >= 7 && h < 19;
   document.documentElement.dataset.theme = day ? 'day' : 'night';
-  document.querySelector('meta[name=theme-color]').content = day ? '#E6ECF5' : '#0B1B33';
+  document.querySelector('meta[name=theme-color]').content = day ? '#FFD200' : '#202020';
 }
 applyTheme();
 setInterval(applyTheme, 5 * 60 * 1000);
@@ -97,7 +97,7 @@ function standClass(stand) { return HIDDEN_STANDS.includes(stand) ? 'stand-red' 
 
 function standCell(f) {
   const stand = String(f.stand || '').trim(), cls = standClass(stand);
-  return `<td class="${cls}">${cls ? `<span>${esc(stand)}</span>` : esc(stand)}</td>`;
+  return `<td class="stand ${cls}">${stand ? `<span>${esc(stand)}</span>` : ''}</td>`;
 }
 
 function rowHtml(f) {
@@ -578,7 +578,7 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
   overlay.className = IS_DEP ? 'ticket-scrim duo-scrim' : 'ticket-scrim';
   const closeBtn = `<button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>`;
   overlay.innerHTML = `<div class="ticket${IS_DEP ? ' duo' : ''}" role="dialog" aria-modal="true" aria-labelledby="ticketTitle" tabindex="-1">
-    ${IS_DEP ? `<section class="duo-stand" aria-label="Localização do stand"><div class="duo-head">${standState}${closeBtn}</div>${standMap}</section>` : ''}
+    ${IS_DEP ? `<section class="duo-stand" aria-label="Localização do stand"><div class="duo-head">${stand ? `<b class="duo-plate" aria-hidden="true">${esc(stand)}</b>` : ''}${standState}${closeBtn}</div>${standMap}</section>` : ''}
     <div class="ticket-top">
       <div class="ticket-head"><h2 id="ticketTitle">${esc(f.fullFlight)}</h2><span class="remarks ${esc(f.remarks).replace(/[^A-Z]/gi, '')}">${esc(f.remarks) || 'SEM ESTADO'}</span></div>
       ${IS_DEP ? '' : closeBtn}
@@ -786,7 +786,7 @@ function startStand(root, stand, onState = () => {}) {
   };
   const update = () => {
     if (!spot) return;
-    const d = distM(zone, me), acc = Math.round(me.acc), gps = `GPS ±${acc} m`;
+    const d = distM(zone, me), acc = Math.round(me.acc), gps = `GPS\u00a0±${acc}\u00a0m`;
     if (me.acc > PARK_WEAK_GPS) say('weak', `GPS pouco preciso (±${acc} m)`, 'Ainda não dá para confirmar o stand. Espera uns segundos ao ar livre.', 'gps');
     else if (inStand(stand, me)) say('in', `Estás no stand ${stand}`, `A ${farText(d)} do centro do avião · ${gps}`, 'ok');
     else if (offStandOK && inBreakZone(me)) say('away', 'Estás na zona da pausa', `Fora do stand ${stand}, a ${farText(d)} do avião · ${gps}`, 'free');
@@ -823,7 +823,7 @@ function showStandCheck(f, tr) {
   overlay.className = 'ticket-scrim duo-scrim';
   const aware = awareUrl(f);
   overlay.innerHTML = `<div class="ticket duo duo-arr" role="dialog" aria-modal="true" aria-labelledby="checkTitle" tabindex="-1">
-    <section class="duo-stand" aria-label="Localização do stand"><div class="duo-head">${standState}<button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>${standMap}</section>
+    <section class="duo-stand" aria-label="Localização do stand"><div class="duo-head">${stand ? `<b class="duo-plate" aria-hidden="true">${esc(stand)}</b>` : ''}${standState}<button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>${standMap}</section>
     <section class="duo-plane" aria-label="Localização do avião">
       <div class="plane-head">
         <div class="plane-name"><h2 id="checkTitle">${esc(f.fullFlight)}</h2><span>${esc([f.registration, f.place].filter(Boolean).join(' · '))}</span></div>
