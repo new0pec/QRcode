@@ -12,7 +12,7 @@ const COLS = IS_DEP ? 8 : 7;
 const PLACE_WORD = IS_DEP ? 'destinos' : 'origens';
 
 let allFlights = [], shownFlights = [], selected = null, filterActive = false, searchTimeout = null;
-// Chegadas: o interruptor ao lado de Atualizar deixa gerar o QR code fora do stand (desligado sempre que a página abre)
+// Chegadas: o interruptor ao lado da pesquisa deixa gerar o QR code fora do stand (desligado sempre que a página abre)
 let offStandOK = false;
 
 function applyTheme() {
@@ -47,14 +47,20 @@ function parseRow(cells, pageDate) {
   return { ...base, place: cells[2] || '', sta, eta, ata, remarks: cells[9] || '', flightTime: flightTimeFrom(ata || eta || sta, pageDate) };
 }
 
+// A lista atualiza-se sozinha: de 2 em 2 minutos com a página à vista, ao voltar a ela, e mais cedo se a última leitura falhou
+const REFRESH_EVERY = 2 * 60 * 1000, REFRESH_RETRY = 30 * 1000;
+let loading = false, failing = false, lastTry = 0, lastRead = null;
+function refreshIfDue(every) {
+  if (loading || document.hidden || closeTicket) return; // com um cartão aberto espera, para não mexer na lista por baixo
+  if (Date.now() - lastTry >= (failing ? REFRESH_RETRY : every)) loadFlights();
+}
 async function loadFlights() {
+  if (loading) return;
+  loading = true; lastTry = Date.now();
   const tbody = document.getElementById('tbody');
-  const btn = document.getElementById('refreshBtn');
-  btn.setAttribute('aria-busy', 'true');
-  btn.textContent = 'A atualizar…';
-  if (!allFlights.length) tbody.innerHTML = `<tr><td colspan="${COLS}" class="loading">A ler o FLIC…</td></tr>`;
+  if (!allFlights.length && !failing) tbody.innerHTML = `<tr><td colspan="${COLS}" class="loading">A ler o FLIC…</td></tr>`;
   try {
-    const response = await fetch(PROXY + PAGE.url);
+    const response = await fetch(PROXY + PAGE.url, { signal: AbortSignal.timeout(25000) });
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const html = await response.text();
     const dateMatch = html.match(/(\d{2})(\w{3})(\d{2})\s+(\d{2}):(\d{2})/);
@@ -76,13 +82,14 @@ async function loadFlights() {
       setTracked(fresh && fresh.registration ? fresh : null);
     }
     renderTable(getFiltered());
-    document.getElementById('updated').innerHTML = '<span class="upd-label">Atualizado às </span>' + now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    failing = false; lastRead = now;
   } catch (err) {
-    if (allFlights.length) showToast('Não foi possível atualizar (' + err.message + '). A mostrar dados anteriores.', true);
-    else tbody.innerHTML = `<tr><td colspan="${COLS}" class="no-results">Não foi possível ler o FLIC (${esc(err.message)}).<br>Toca em Atualizar para tentar de novo.</td></tr>`;
+    // Avisa só na primeira falha seguida, com a hora dos dados que estão no ecrã
+    if (lastRead) { if (!failing) showToast('Não foi possível atualizar. A mostrar os dados das ' + lastRead.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) + '.', true); }
+    else tbody.innerHTML = `<tr><td colspan="${COLS}" class="no-results">Não foi possível ler o FLIC (${esc(err.message)}).<br>A tentar de novo daqui a pouco…</td></tr>`;
+    failing = true;
   } finally {
-    btn.removeAttribute('aria-busy');
-    btn.textContent = 'Atualizar';
+    loading = false;
   }
 }
 
@@ -235,8 +242,10 @@ document.getElementById('filterToggle').addEventListener('change', e => {
   sw.checked = false;
   showBreakPin(sw, () => { sw.checked = true; offStandOK = true; showToast('QR code na zona da pausa: permitido'); });
 });
-document.getElementById('refreshBtn').addEventListener('click', () => loadFlights());
 loadFlights();
+setInterval(() => refreshIfDue(REFRESH_EVERY), 5000);
+document.addEventListener('visibilitychange', () => refreshIfDue(REFRESH_RETRY));
+window.addEventListener('pageshow', () => refreshIfDue(REFRESH_RETRY));
 
 // Só nas Partidas: tocar numa linha abre os detalhes do voo em forma de cartão de embarque.
 // O FLIC só envia códigos; um código que não esteja nestas listas aparece tal como vem.
@@ -605,7 +614,7 @@ const PARK_WEAK_GPS = 40; // com uma margem de erro maior do que esta (metros) n
 const metres = (a, b) => ({ x: (b.lon - a.lon) * 111320 * Math.cos(a.lat * Math.PI / 180), y: (b.lat - a.lat) * 110574 });
 const farText = d => d < 1000 ? `${Math.max(1, Math.round(d))} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`;
 
-// Chegadas: o interruptor ao lado de Atualizar só liga com o PIN da pausa. O PIN não está aqui: a função
+// Chegadas: o interruptor ao lado da pesquisa só liga com o PIN da pausa. O PIN não está aqui: a função
 // radar/api/pausa.js na Vercel compara-o com a variável BREAK_PIN e bloqueia depois de 5 tentativas erradas.
 const PAUSA_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/api/pausa' : 'https://qrcode-radar.vercel.app/api/pausa';
 function showBreakPin(opener, onOK) {
