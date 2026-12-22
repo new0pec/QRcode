@@ -559,11 +559,13 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
   const stand = String(f.stand || '').trim(), standCls = standClass(stand), late = delayMinutes(f);
   const standHtml = stand && `<span class="${standCls}"><span>${esc(stand)}</span></span>`;
   const overlay = document.createElement('div');
-  overlay.className = 'ticket-scrim';
-  overlay.innerHTML = `<div class="ticket" role="dialog" aria-modal="true" aria-labelledby="ticketTitle" tabindex="-1">
+  overlay.className = IS_DEP ? 'ticket-scrim duo-scrim' : 'ticket-scrim';
+  const closeBtn = `<button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>`;
+  overlay.innerHTML = `<div class="ticket${IS_DEP ? ' duo' : ''}" role="dialog" aria-modal="true" aria-labelledby="ticketTitle" tabindex="-1">
+    ${IS_DEP ? `<section class="duo-stand" aria-label="Localização do stand"><div class="duo-head">${standState}${closeBtn}</div>${standMap}</section>` : ''}
     <div class="ticket-top">
       <div class="ticket-head"><h2 id="ticketTitle">${esc(f.fullFlight)}</h2><span class="remarks ${esc(f.remarks).replace(/[^A-Z]/gi, '')}">${esc(f.remarks) || 'SEM ESTADO'}</span></div>
-      <button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+      ${IS_DEP ? '' : closeBtn}
       <div class="ticket-route">${IS_DEP ? lis : away}<i></i><svg width="30" height="30" viewBox="3 1 20 20" aria-hidden="true"><path transform="rotate(90 13 11)" d="M13 3c.7 0 1.2.6 1.2 1.4V9l6.3 3.6v1.7l-6.3-1.8v3.8l1.8 1.4V19L13 18.2l-3 .8v-1.3l1.8-1.4v-3.8l-6.3 1.8v-1.7L11.8 9V4.4C11.8 3.6 12.3 3 13 3z" fill="currentColor"/></svg><i></i>${IS_DEP ? away : lis}</div>
       <div class="ticket-cities">${IS_DEP ? `<span>Lisboa</span><span>${cities}</span>` : `<span>${cities}</span><span>Lisboa</span>`}</div>
       ${radar ? radarBox : ''}
@@ -578,10 +580,11 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
     </div>
   </div>`;
   const onKey = e => { if (e.key === 'Escape') closeTicket(); };
-  let stopRadar = () => {};
+  let stopRadar = () => {}, place = null;
   closeTicket = () => {
     closeTicket = null;
     stopRadar();
+    if (place) place.stop();
     document.removeEventListener('keydown', onKey);
     hideFromReaders(page, false);
     overlay.classList.add('done');
@@ -593,6 +596,7 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
   hideFromReaders(page, true);
   document.body.appendChild(overlay);
   overlay.querySelector('.ticket').focus({ preventScroll: true });
+  if (IS_DEP) { place = startStand(overlay, stand); place.frame(); }
   if (radar) stopRadar = startRadar(overlay.querySelector('.radar'), f.registration, stand);
 }
 
@@ -695,33 +699,23 @@ function inStand(k, me) {
 // Zona da pausa: com o interruptor ligado, o QR code fora do stand só se gera dentro deste círculo (junto aos stands 114–117)
 const BREAK_ZONE = { lat: 38.769344, lon: -9.130650, r: 150 };
 const inBreakZone = me => distM(BREAK_ZONE, me) <= BREAK_ZONE.r;
-function showStandCheck(f, tr) {
-  if (closeTicket) return;
-  const page = document.querySelector('.container');
-  const stand = String(f.stand || '').trim(), pos = STAND_POS[stand], spot = pos && { lat: pos[0], lon: pos[1] };
+// O stand no mapa e a tua posição, em direto: partilhado pelo cartão das Chegadas e pelo das Partidas.
+const standState = `<div class="park-state" data-state="wait" role="status">
+  <span class="park-badge" aria-hidden="true"></span>
+  <span class="park-words"><strong class="park-title">A procurar a tua posição…</strong><span class="park-detail">Permite a localização se o Safari perguntar.</span></span>
+</div>`;
+const standMap = `<div class="radar park-radar">
+  <div class="radar-map park-map check-map"><div class="radar-tiles"></div><svg class="park-layer" aria-hidden="true"></svg>
+    <span class="radar-stand" hidden><b></b></span><span class="park-me" hidden></span>
+    <button type="button" class="radar-auto" aria-label="Voltar a enquadrar"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><path d="M8 .8v2.6M8 12.6v2.6M.8 8h2.6M12.6 8h2.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Auto</button>
+    <small class="radar-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></small></div>
+</div>`;
+// Liga o estado e o mapa que estão dentro de root. onState recebe ok, locked, gps, free ou plain sempre que o estado muda.
+function startStand(root, stand, onState = () => {}) {
+  const pos = STAND_POS[stand], spot = pos && { lat: pos[0], lon: pos[1] };
   const zone = spot && standZone(stand); // círculo do avião; spot é o ponto vermelho (o pino)
-  const overlay = document.createElement('div');
-  overlay.className = 'ticket-scrim';
-  overlay.innerHTML = `<div class="ticket park check" role="dialog" aria-modal="true" aria-labelledby="checkTitle" tabindex="-1">
-    <div class="park-card">
-      <div class="ticket-head"><h2 id="checkTitle">${esc(f.fullFlight)}</h2><span class="check-reg">${esc([f.registration, f.place].filter(Boolean).join(' · '))}</span></div>
-      <button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
-      <p class="park-sub">${stand ? `Confirma que estás no stand <strong>${esc(stand)}</strong>` : 'Voo sem stand atribuído'}</p>
-      <div class="park-state" data-state="wait" role="status">
-        <span class="park-badge" aria-hidden="true"></span>
-        <span class="park-words"><strong class="park-title">A procurar a tua posição…</strong><span class="park-detail">Permite a localização se o Safari perguntar.</span></span>
-      </div>
-      <div class="radar park-radar">
-        <div class="radar-map park-map check-map"><div class="radar-tiles"></div><svg class="park-layer" aria-hidden="true"></svg>
-          <span class="radar-stand" hidden><b></b></span><span class="park-me" hidden></span>
-          <button type="button" class="radar-auto" aria-label="Voltar a enquadrar"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><path d="M8 .8v2.6M8 12.6v2.6M.8 8h2.6M12.6 8h2.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Auto</button>
-          <small class="radar-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></small></div>
-      </div>
-      <button type="button" class="check-go">Continuar para o QR code</button>
-    </div>
-  </div>`;
-  const $ = s => overlay.querySelector(s);
-  const box = $('.park-radar'), map = $('.check-map'), layer = $('.park-layer'), meEl = $('.park-me'), standEl = $('.radar-stand'), state = $('.park-state'), go = $('.check-go');
+  const $ = s => root.querySelector(s);
+  const box = $('.park-radar'), map = $('.check-map'), layer = $('.park-layer'), meEl = $('.park-me'), standEl = $('.radar-stand'), state = $('.park-state');
   const NS = 'http://www.w3.org/2000/svg';
   if (stand) { standEl.querySelector('b').textContent = stand; standEl.classList.add(standClass(stand) || 'stand-plain'); }
   let me = null, watch = null;
@@ -758,25 +752,21 @@ function showStandCheck(f, tr) {
     // Pausa ligada e fora do stand: mostra também a zona da pausa
     if (offStandOK && spot && me && !inStand(stand, me)) { const br = BREAK_ZONE.r / 110574; pts.push({ lat: BREAK_ZONE.lat + br, lon: BREAK_ZONE.lon }, { lat: BREAK_ZONE.lat - br, lon: BREAK_ZONE.lon }); }
     let z = pts.length > 1 ? 18 : 15, a, b;
-    for (; z > 12; z--) {
+    const edge = Math.min(80, h * .4); // num mapa baixo a margem encolhe, para o stand não ficar minúsculo
+    for (; z > 12; z -= .5) {
       const q = pts.map(p => m.project(p, z));
       a = { x: Math.min(...q.map(p => p.x)), y: Math.min(...q.map(p => p.y)) };
       b = { x: Math.max(...q.map(p => p.x)), y: Math.max(...q.map(p => p.y)) };
-      if (b.x - a.x <= w - 70 && b.y - a.y <= h - 80) break;
+      if (b.x - a.x <= w - 70 && b.y - a.y <= h - edge) break;
     }
     m.view = { z, x: Math.round((a.x + b.x) / 2 - w / 2), y: Math.round((a.y + b.y) / 2 - h / 2) };
     m.render();
   };
-  // ok: estás no stand (botão verde); locked: longe do stand, bloqueado até lá chegares; gps: GPS fraco,
-  // bloqueado até a posição ficar precisa; free: interruptor ligado e dentro da zona da pausa, deixa continuar fora do stand;
-  // o resto (sem stand, sem posição, sem localização): botão normal
   const say = (kind, title, detail, button) => {
     state.dataset.state = kind === 'away' ? 'near' : kind;
     $('.park-title').textContent = title;
     $('.park-detail').textContent = detail;
-    go.dataset.kind = button;
-    go.disabled = button === 'locked' || button === 'gps';
-    go.textContent = button === 'locked' ? (offStandOK ? 'Vai para o stand ou para a zona da pausa' : 'Vai para o stand para gerar o QR code!') : button === 'gps' ? 'À espera de GPS preciso…' : button === 'free' ? 'Continuar fora do stand' : 'Continuar para o QR code';
+    onState(button);
   };
   const update = () => {
     if (!spot) return;
@@ -802,12 +792,40 @@ function showStandCheck(f, tr) {
     else if (!me) say('wait', 'Ainda sem posição GPS', 'A tentar de novo…', 'plain');
   }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
   $('.radar-auto').addEventListener('click', () => { m.manual = false; box.classList.remove('manual'); frame(); });
-
+  // O mapa muda de altura quando se roda o telemóvel ou a barra do Safari aparece
+  const sized = new ResizeObserver(() => { if (!m.view) return; if (m.manual) m.render(); else frame(); });
+  sized.observe(map);
+  return { frame, stop: () => { if (watch !== null) navigator.geolocation.clearWatch(watch); sized.disconnect(); m.stop(); } };
+}
+function showStandCheck(f, tr) {
+  if (closeTicket) return;
+  const page = document.querySelector('.container');
+  const stand = String(f.stand || '').trim();
+  const overlay = document.createElement('div');
+  overlay.className = 'ticket-scrim';
+  overlay.innerHTML = `<div class="ticket park check" role="dialog" aria-modal="true" aria-labelledby="checkTitle" tabindex="-1">
+    <div class="park-card">
+      <div class="ticket-head"><h2 id="checkTitle">${esc(f.fullFlight)}</h2><span class="check-reg">${esc([f.registration, f.place].filter(Boolean).join(' · '))}</span></div>
+      <button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
+      <p class="park-sub">${stand ? `Confirma que estás no stand <strong>${esc(stand)}</strong>` : 'Voo sem stand atribuído'}</p>
+      ${standState}
+      ${standMap}
+      <button type="button" class="check-go">Continuar para o QR code</button>
+    </div>
+  </div>`;
+  const go = overlay.querySelector('.check-go');
+  // ok: estás no stand (botão verde); locked: longe do stand, bloqueado até lá chegares; gps: GPS fraco,
+  // bloqueado até a posição ficar precisa; free: interruptor ligado e dentro da zona da pausa, deixa continuar fora do stand;
+  // plain (sem stand, sem posição, sem localização): botão normal
+  const place = startStand(overlay, stand, button => {
+    go.dataset.kind = button;
+    go.disabled = button === 'locked' || button === 'gps';
+    go.textContent = button === 'locked' ? (offStandOK ? 'Vai para o stand ou para a zona da pausa' : 'Vai para o stand para gerar o QR code!') : button === 'gps' ? 'À espera de GPS preciso…' : button === 'free' ? 'Continuar fora do stand' : 'Continuar para o QR code';
+  });
   const onKey = e => { if (e.key === 'Escape') closeTicket(); };
   closeTicket = () => {
     closeTicket = null;
-    if (watch !== null) navigator.geolocation.clearWatch(watch);
-    m.stop();
+    place.stop();
     document.removeEventListener('keydown', onKey);
     hideFromReaders(page, false);
     overlay.classList.add('done');
@@ -820,8 +838,8 @@ function showStandCheck(f, tr) {
   document.addEventListener('keydown', onKey);
   hideFromReaders(page, true);
   document.body.appendChild(overlay);
-  $('.ticket').focus({ preventScroll: true });
-  frame();
+  overlay.querySelector('.ticket').focus({ preventScroll: true });
+  place.frame();
 }
 
 // Guarda dados só deste separador (o voo copiado e o voo no mapa)

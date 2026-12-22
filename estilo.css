@@ -218,6 +218,24 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .radar-note{margin:4px 0 0;font-size:.92rem;color:var(--support-ink);font-weight:600;} .radar-note[hidden]{display:none;}
 .radar-credit{position:absolute;right:0;bottom:0;padding:2px 8px;border-radius:8px 0 0 0;background:var(--solid);font-size:.72rem;color:var(--ink-2);} .radar-credit a{color:inherit;}
 .radar-info{display:flex;justify-content:space-between;gap:12px;margin:8px 0 0;font-weight:600;font-variant-numeric:tabular-nums;} .radar-age{color:var(--ink-2);white-space:nowrap;} .radar.old .radar-age{color:var(--support-ink);}
+/* Partidas: em cima o stand no mapa (ocupa a altura livre), em baixo o cartão de embarque, mais compacto */
+.ticket.duo{display:flex;flex-direction:column;height:100%;max-height:820px;min-height:min-content;}
+.duo-stand{flex:1 1 auto;display:flex;flex-direction:column;margin-bottom:10px;padding:10px;border-radius:24px;background:var(--solid);}
+.duo-head{display:flex;align-items:center;gap:8px;} .duo-head .park-state{flex:1;min-width:0;min-height:56px;margin:0;padding:8px 12px;gap:10px;}
+.duo-head .park-title{font-size:1.08rem;} .duo-head .park-detail{font-size:.9rem;} .duo-head .ticket-close{position:static;flex-shrink:0;}
+.duo .park-radar{flex:1;display:flex;margin-top:10px;} .duo .radar-map.check-map{flex:1;height:auto;min-height:150px;}
+.duo .ticket-top,.duo .ticket-stub{flex-shrink:0;padding:12px 18px;} .duo .ticket-head{min-height:0;padding-right:0;justify-content:space-between;}
+.duo .ticket-route{margin-top:6px;} .duo .ticket-route strong{font-size:2.2rem;} .duo .ticket-route strong.multi{font-size:1.6rem;} .duo .ticket-cities{margin-top:0;}
+.duo dl{margin-top:8px;} .duo dt{line-height:1.2;} .duo dd{font-size:1.35rem;line-height:1.2;} .duo .ticket-late{margin-top:4px;}
+.ticket.duo .ticket-dep dd{font-size:1.7rem;} .ticket.duo .ticket-reg{margin-top:4px;} .ticket.duo .ticket-reg dd{font-size:2rem;}
+.duo .ticket-type{margin-top:0;} .duo .ticket-links{margin-top:0;} .duo .ticket-aware{min-height:44px;margin-top:8px;}
+.duo .ticket-stub{margin-top:-1px;}
+/* Ecrãs baixos (iPhone com as barras do Safari): menos margens e o tipo de avião ao lado da matrícula, para o mapa ter espaço */
+@media (max-height:740px){
+  .duo-scrim{padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));}
+  .duo-stand{margin-bottom:8px;} .duo .ticket-top,.duo .ticket-stub{padding:10px 18px;} .duo .ticket-route{margin-top:2px;} .duo .ticket-route strong{font-size:2rem;}
+  .duo dl{margin-top:4px;} .duo .ticket-late{margin-top:0;} .duo .ticket-type{margin-top:-1.75em;text-align:left;} .duo .ticket-aware{min-height:44px;margin-top:10px;}
+}
 @keyframes ticket-fly{from{opacity:0;transform:translateX(-56px);}}
 
 /* Chegadas: PIN da pausa para ligar o QR code fora do stand */
