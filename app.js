@@ -283,9 +283,10 @@ function delayText(min) { return min < 60 ? `+${min} min` : `+${Math.floor(min /
 
 // Ligação ao FlightAware pela matrícula: mostra o voo atual do avião, também sobre o oceano.
 // Pelo código IATA (TP941) o FlightAware não encontra o voo; sem matrícula não há botão.
+const awareUrl = f => { const reg = String(f.registration || '').replace(/[^A-Z0-9]/gi, '').toUpperCase(); return reg && `https://www.flightaware.com/live/flight/${reg}`; };
 function radarLinks(f) {
-  const reg = String(f.registration || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
-  return reg ? `<div class="ticket-links"><a class="ticket-aware" href="https://www.flightaware.com/live/flight/${reg}" target="_blank" rel="noopener noreferrer">Ver no FlightAware</a></div>` : '';
+  const url = awareUrl(f);
+  return url ? `<div class="ticket-links"><a class="ticket-aware" href="${url}" target="_blank" rel="noopener noreferrer">Ver no FlightAware</a></div>` : '';
 }
 
 // Mapa de mosaicos do OpenStreetMap com gestos: um dedo arrasta, dois dedos aproximam ou afastam, a roda do rato faz zoom.
@@ -414,7 +415,8 @@ const RADAR_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/api/p
 const LIS = { lat: 38.7742, lon: -9.1342 };
 const RADAR_EVERY = 15 * 1000;
 const SOURCE_URL = { 'adsb.fi': 'https://adsb.fi', 'adsb.lol': 'https://adsb.lol' };
-function startRadar(box, reg, stand) {
+// half: metade de baixo do cartão das Chegadas; o stand já está no mapa de cima, por isso sem sinal mostra a região de Lisboa
+function startRadar(box, reg, stand, half = false) {
   const $ = s => box.querySelector(s);
   const map = $('.radar-map'), planeEl = $('.radar-plane'), lisEl = $('.radar-lis'), text = $('.radar-text'), age = $('.radar-age'), source = $('.radar-source');
   let plane = null, stopped = false, timer = null, busy = false, askedAt = 0, offset = 0, me = null, watch = null;
@@ -423,7 +425,7 @@ function startRadar(box, reg, stand) {
   if (stand) {
     standEl.querySelector('b').textContent = stand;
     standEl.classList.add(standClass(stand) || 'stand-plain');
-    if (!spot) { const note = $('.radar-note'); note.textContent = `Stand ${stand} ainda sem posição no mapa`; note.hidden = false; }
+    if (!spot && !half) { const note = $('.radar-note'); note.textContent = `Stand ${stand} ainda sem posição no mapa`; note.hidden = false; }
   }
   const nearLis = p => p && Math.hypot(metres(LIS, p).x, metres(LIS, p).y) < 4000;
   // Entre duas leituras o avião avança com a velocidade e o rumo reais, no máximo durante um minuto
@@ -438,35 +440,37 @@ function startRadar(box, reg, stand) {
     onDraw: () => {
       m.put(lisEl, LIS);
       if (plane) m.put(planeEl, place());
-      if (spot) { m.put(standEl, spot); standEl.hidden = false; }
+      if (spot) { m.put(standEl, spot); standEl.hidden = half && !m.view.atLis; }
+      if (half) lisEl.style.display = spot && m.view.atLis ? 'none' : ''; // um só alfinete: o stand no aeroporto, LIS ao longe
       if (me) { m.put(meEl, me); meEl.hidden = false; }
     },
     onTakeOver: () => box.classList.add('manual'),
   });
+  const edge = h => Math.min(90, h * .5); // num mapa baixo a margem encolhe, para não afastar demais
   // Enquadra o avião e Lisboa; se estiver no aeroporto aproxima até se ver a placa
   const fit = p => {
     const w = map.clientWidth, h = map.clientHeight;
     const gap = z => { const a = m.project(p, z), b = m.project(LIS, z); return { x: Math.abs(a.x - b.x), y: Math.abs(a.y - b.y) }; };
     const atLis = Math.hypot(gap(15).x, gap(15).y) < 450; // a cerca de 3 km: é o próprio aeroporto
     let z = 15;
-    if (!atLis) for (z = 13; z > 1 && (gap(z).x > w - 110 || gap(z).y > h - 90); z--);
+    if (!atLis) for (z = 13; z > 1 && (gap(z).x > w - 110 || gap(z).y > h - edge(h)); z--);
     return { z, atLis };
   };
   // No aeroporto (ou sem sinal do avião) mostra o stand, o avião e a tua posição juntos, o mais perto possível
   const around = pts => {
     const w = map.clientWidth, h = map.clientHeight;
     let z = 17, a, b;
-    for (; z > 13; z--) {
+    for (;; z--) {
       const q = pts.map(p => m.project(p, z));
       a = { x: Math.min(...q.map(p => p.x)), y: Math.min(...q.map(p => p.y)) };
       b = { x: Math.max(...q.map(p => p.x)), y: Math.max(...q.map(p => p.y)) };
-      if (b.x - a.x <= w - 110 && b.y - a.y <= h - 90) break;
+      if ((b.x - a.x <= w - 110 && b.y - a.y <= h - edge(h)) || z <= 11) break; // a e b são sempre do nível z
     }
     return { z, a, b };
   };
   const frame = p => {
     const w = map.clientWidth, h = map.clientHeight, { z: zFit, atLis } = p ? fit(p) : { z: 8, atLis: false };
-    const local = spot && (atLis || !p) ? [p, spot, nearLis(me) && me].filter(Boolean) : null;
+    const local = spot && (atLis || (!p && !half)) ? [p, spot, nearLis(me) && me].filter(Boolean) : null;
     let z = zFit, a, b;
     if (local) ({ z, a, b } = around(local));
     else { a = m.project(p || LIS, z); b = atLis ? a : m.project(LIS, z); }
@@ -498,7 +502,7 @@ function startRadar(box, reg, stand) {
       source.textContent = plane.source; source.href = SOURCE_URL[plane.source] || '#'; source.hidden = !SOURCE_URL[plane.source];
       box.dataset.state = 'on';
       draw();
-    } else if (!plane) { box.dataset.state = 'none'; text.textContent = spot ? `Sem sinal do avião · a mostrar o stand ${stand}` : 'Sem sinal: sobre o mar ou desligado'; }
+    } else if (!plane) { box.dataset.state = 'none'; text.textContent = half ? 'Sem sinal aqui. Vê no FlightAware.' : spot ? `Sem sinal do avião · a mostrar o stand ${stand}` : 'Sem sinal: sobre o mar ou desligado'; }
   };
   const ask = async () => {
     if (busy || stopped || document.hidden || Date.now() - askedAt < RADAR_EVERY) return;
@@ -530,9 +534,12 @@ function startRadar(box, reg, stand) {
   }).catch(() => {});
   text.textContent = 'A localizar o avião…';
   frame(null);
+  // O mapa muda de altura quando se roda o telemóvel ou a barra do Safari aparece
+  const sized = new ResizeObserver(() => { if (m.manual) m.render(); else frame(plane ? place() : null); });
+  sized.observe(map);
   ask();
   timer = setInterval(() => { ask(); draw(); }, 1000);
-  return () => { stopped = true; m.stop(); clearInterval(timer); if (watch !== null) navigator.geolocation.clearWatch(watch); };
+  return () => { stopped = true; m.stop(); sized.disconnect(); clearInterval(timer); if (watch !== null) navigator.geolocation.clearWatch(watch); };
 }
 const radarBox = `<div class="radar" data-state="wait">
   <div class="radar-map"><div class="radar-tiles"></div><span class="radar-lis"><i></i>LIS</span><span class="radar-stand" hidden><b></b></span><span class="radar-me park-me" hidden></span>
@@ -762,11 +769,11 @@ function startStand(root, stand, onState = () => {}) {
     if (offStandOK && spot && me && !inStand(stand, me)) { const br = BREAK_ZONE.r / 110574; pts.push({ lat: BREAK_ZONE.lat + br, lon: BREAK_ZONE.lon }, { lat: BREAK_ZONE.lat - br, lon: BREAK_ZONE.lon }); }
     let z = pts.length > 1 ? 18 : 15, a, b;
     const edge = Math.min(80, h * .4); // num mapa baixo a margem encolhe, para o stand não ficar minúsculo
-    for (; z > 12; z -= .5) {
+    for (;; z -= .5) {
       const q = pts.map(p => m.project(p, z));
       a = { x: Math.min(...q.map(p => p.x)), y: Math.min(...q.map(p => p.y)) };
       b = { x: Math.max(...q.map(p => p.x)), y: Math.max(...q.map(p => p.y)) };
-      if (b.x - a.x <= w - 70 && b.y - a.y <= h - edge) break;
+      if ((b.x - a.x <= w - 70 && b.y - a.y <= h - edge) || z <= 11) break; // a e b são sempre do nível z
     }
     m.view = { z, x: Math.round((a.x + b.x) / 2 - w / 2), y: Math.round((a.y + b.y) / 2 - h / 2) };
     m.render();
@@ -806,35 +813,41 @@ function startStand(root, stand, onState = () => {}) {
   sized.observe(map);
   return { frame, stop: () => { if (watch !== null) navigator.geolocation.clearWatch(watch); sized.disconnect(); m.stop(); } };
 }
+// Em cima o stand e a tua posição; em baixo onde está o avião agora, com o botão do QR code. O FlightAware não deixa
+// mostrar o seu mapa dentro de outra página, por isso o mapa é o da app e o FlightAware abre com um toque.
 function showStandCheck(f, tr) {
   if (closeTicket) return;
   const page = document.querySelector('.container');
   const stand = String(f.stand || '').trim();
   const overlay = document.createElement('div');
-  overlay.className = 'ticket-scrim';
-  overlay.innerHTML = `<div class="ticket park check" role="dialog" aria-modal="true" aria-labelledby="checkTitle" tabindex="-1">
-    <div class="park-card">
-      <div class="ticket-head"><h2 id="checkTitle">${esc(f.fullFlight)}</h2><span class="check-reg">${esc([f.registration, f.place].filter(Boolean).join(' · '))}</span></div>
-      <button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
-      <p class="park-sub">${stand ? `Confirma que estás no stand <strong>${esc(stand)}</strong>` : 'Voo sem stand atribuído'}</p>
-      ${standState}
-      ${standMap}
+  overlay.className = 'ticket-scrim duo-scrim';
+  const aware = awareUrl(f);
+  overlay.innerHTML = `<div class="ticket duo duo-arr" role="dialog" aria-modal="true" aria-labelledby="checkTitle" tabindex="-1">
+    <section class="duo-stand" aria-label="Localização do stand"><div class="duo-head">${standState}<button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>${standMap}</section>
+    <section class="duo-plane" aria-label="Localização do avião">
+      <div class="plane-head">
+        <div class="plane-name"><h2 id="checkTitle">${esc(f.fullFlight)}</h2><span>${esc([f.registration, f.place].filter(Boolean).join(' · '))}</span></div>
+        ${aware ? `<a class="plane-aware" href="${aware}" target="_blank" rel="noopener noreferrer" aria-label="Ver o avião no FlightAware">FlightAware<svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M3 10L10 3M4.5 3H10v5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>` : ''}
+      </div>
+      ${aware ? radarBox : '<p class="plane-none">Ainda sem matrícula no FLIC. Não dá para localizar o avião.</p>'}
       <button type="button" class="check-go">Continuar para o QR code</button>
-    </div>
+    </section>
   </div>`;
   const go = overlay.querySelector('.check-go');
   // ok: estás no stand (botão verde); locked: longe do stand, bloqueado até lá chegares; gps: GPS fraco,
   // bloqueado até a posição ficar precisa; free: interruptor ligado e dentro da zona da pausa, deixa continuar fora do stand;
   // plain (sem stand, sem posição, sem localização): botão normal
-  const place = startStand(overlay, stand, button => {
+  const place = startStand(overlay.querySelector('.duo-stand'), stand, button => {
     go.dataset.kind = button;
     go.disabled = button === 'locked' || button === 'gps';
     go.textContent = button === 'locked' ? (offStandOK ? 'Vai para o stand ou para a zona da pausa' : 'Vai para o stand para gerar o QR code!') : button === 'gps' ? 'À espera de GPS preciso…' : button === 'free' ? 'Continuar fora do stand' : 'Continuar para o QR code';
   });
+  let stopRadar = () => {};
   const onKey = e => { if (e.key === 'Escape') closeTicket(); };
   closeTicket = () => {
     closeTicket = null;
     place.stop();
+    stopRadar();
     document.removeEventListener('keydown', onKey);
     hideFromReaders(page, false);
     overlay.classList.add('done');
@@ -849,6 +862,7 @@ function showStandCheck(f, tr) {
   document.body.appendChild(overlay);
   overlay.querySelector('.ticket').focus({ preventScroll: true });
   place.frame();
+  if (aware) stopRadar = startRadar(overlay.querySelector('.duo-plane .radar'), f.registration, stand, true);
 }
 
 // Guarda dados só deste separador (o voo copiado e o voo no mapa)

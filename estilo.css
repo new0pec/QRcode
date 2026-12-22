@@ -201,7 +201,6 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .radar-stand[hidden]{display:none;} .radar-stand.stand-red{--pin:#C62A30;} .radar-stand.stand-green{--pin:#1D7F47;}
 .radar-stand b{min-width:38px;padding:3px 8px;border-radius:9px;background:var(--pin);color:#fff;font-size:1rem;font-weight:800;line-height:1.15;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px #fff,0 3px 8px rgba(0,0,0,.35);}
 .radar-stand::after{content:"";width:0;height:0;margin-top:1px;border:7px solid transparent;border-top-color:var(--pin);border-bottom:0;filter:drop-shadow(0 2px 1px rgba(0,0,0,.25));}
-.check-reg{color:var(--ink-2);font-weight:600;} .check .park-sub strong{color:var(--ink);font-size:1.1rem;}
 .radar-map.check-map{height:min(300px,40vh);}
 .check-area{fill:rgba(47,107,255,.08);stroke:rgba(47,107,255,.55);stroke-width:2;stroke-dasharray:6 5;}
 .check-break{fill:rgba(245,165,36,.10);stroke:rgba(245,165,36,.85);stroke-width:2.5;stroke-dasharray:8 6;}
@@ -230,6 +229,18 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
   .duo-stand{margin-bottom:8px;} .duo .ticket-top,.duo .ticket-stub{padding:10px 18px;} .duo .ticket-route{margin-top:2px;} .duo .ticket-route strong{font-size:2rem;}
   .duo dl{margin-top:4px;} .duo .ticket-late{margin-top:0;} .duo .ticket-type{margin-top:-1.75em;text-align:left;} .duo .ticket-aware{min-height:44px;margin-top:10px;}
 }
+/* Chegadas: em cima o stand no mapa, em baixo o avião ao vivo e o botão do QR code, em duas metades iguais */
+.duo-arr .duo-stand,.duo-plane{flex:1 1 0;} .duo-plane:has(.plane-none){flex:0 0 auto;}
+.duo-plane{display:flex;flex-direction:column;padding:10px;border-radius:24px;background:var(--solid);}
+.plane-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-left:4px;}
+.plane-name{min-width:0;line-height:1.15;} .plane-name h2{margin:0;font-size:1.4rem;font-weight:700;letter-spacing:.02em;} .plane-name span{display:block;color:var(--ink-2);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.plane-aware{display:flex;align-items:center;gap:7px;flex-shrink:0;min-height:44px;padding:0 14px;border-radius:22px;background:var(--track);color:var(--ink);font-weight:700;text-decoration:none;-webkit-tap-highlight-color:transparent;transition:transform .16s ease;}
+.plane-aware:active{transform:scale(.96);} .plane-aware:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
+.plane-none{margin:10px 4px 0;color:var(--ink-2);}
+.duo-plane .radar{flex:1;display:flex;flex-direction:column;margin-top:8px;} .duo-plane .radar-map{flex:1;height:auto;min-height:120px;}
+.duo-plane .radar-info{margin:6px 4px 0;} .duo-plane .check-go{flex-shrink:0;min-height:52px;margin-top:8px;}
+.duo-arr .radar-map.check-map{min-height:120px;}
+@media (prefers-reduced-motion:reduce){ .plane-aware{transition:none;} }
 @keyframes ticket-fly{from{opacity:0;transform:translateX(-56px);}}
 
 /* Chegadas: PIN da pausa para ligar o QR code fora do stand */
