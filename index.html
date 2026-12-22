@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-<link rel="stylesheet" href="estilo.css?v=20261223-1">
+<link rel="stylesheet" href="estilo.css?v=20261223-2">
 </head>
 <body>
 <div class="container">
@@ -36,18 +36,11 @@
     </label>
   </div>
   <div class="table-wrap glass">
-    <table id="flightsTable"><thead><tr><th class="pick">Mapa</th><th>Voo</th><th>Origem</th><th>Matrícula</th><th>Stand</th><th>ATA</th><th>Estado</th></tr></thead><tbody id="tbody"><tr><td colspan="7" class="loading">A ler o FLIC…</td></tr></tbody></table>
-  </div>
-  <div class="actions">
-  <button type="button" id="mapBtn" class="map-btn" disabled>
-    <span class="map-icon"><svg width="26" height="26" viewBox="3 1 20 20" aria-hidden="true"><path transform="rotate(45 13 11)" d="M13 3c.7 0 1.2.6 1.2 1.4V9l6.3 3.6v1.7l-6.3-1.8v3.8l1.8 1.4V19L13 18.2l-3 .8v-1.3l1.8-1.4v-3.8l-6.3 1.8v-1.7L11.8 9V4.4C11.8 3.6 12.3 3 13 3z" fill="currentColor"/></svg></span>
-    <span class="map-label"><strong>Mapa ao vivo</strong><span class="map-flight">Escolhe um voo na lista</span></span>
-    <svg width="10" height="16" viewBox="0 0 10 16" aria-hidden="true"><path d="M2 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-  </button>
+    <table id="flightsTable"><thead><tr><th>Voo</th><th>Origem</th><th>Matrícula</th><th>Stand</th><th>ATA</th><th>Estado</th></tr></thead><tbody id="tbody"><tr><td colspan="6" class="loading">A ler o FLIC…</td></tr></tbody></table>
   </div>
 </div>
 <div class="toast glass" id="toast" role="status"></div>
 <script>window.FLIC_PAGE={kind:'arr',url:'https://flic.tap.pt/FLIC_UI/FLIC.aspx?id=CPOR-LISC1-12h_ARR'};</script>
-<script src="app.js?v=20261223-1"></script>
+<script src="app.js?v=20261223-2"></script>
 </body>
 </html>

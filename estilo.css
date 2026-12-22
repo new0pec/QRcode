@@ -78,26 +78,20 @@ td strong{font-weight:800;}
 tbody tr{cursor:pointer;-webkit-tap-highlight-color:transparent;}
 tbody tr:active{background:var(--press);}
 @media (hover:hover){ tbody tr:hover{background:var(--hover);} }
-tbody tr:has(.pick:active){background:none;}
 tr.selected,tr.selected:hover{background:var(--sel);}
 .remarks{font-size:.85rem;font-weight:600;}
 .remarks.ARRIVED,.remarks.DEPARTED,.remarks.AIRBORNE{color:var(--ok);} .remarks.CANCELED,.remarks.CANCELLED{color:var(--bad);}
 tbody tr:focus-visible{outline-offset:-2px;}
-/* Chegadas: caixa que escolhe o voo do mapa. Toda a célula é zona de toque, para não abrir a linha por engano */
-th.pick{padding-left:8px;padding-right:0;text-align:center;} td.pick{padding:0;width:44px;}
-.pick label{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding-left:6px;cursor:pointer;}
-.pick input{-webkit-appearance:none;appearance:none;width:22px;height:22px;margin:0;border:2px solid var(--ink-2);border-radius:3px;cursor:pointer;display:grid;place-items:center;transition:background .16s ease,border-color .16s ease;}
-.pick input::after{content:"";width:6px;height:11px;margin-top:-3px;border:solid var(--main-ink);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) scale(0);transition:transform .2s cubic-bezier(.2,.8,.2,1.3);}
-.pick input:checked{background:var(--main);border-color:var(--main);} .pick input:checked::after{transform:rotate(45deg) scale(1);}
-.pick input:disabled{opacity:.3;cursor:default;} .pick input:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
-td.pick + td,th.pick + th{text-align:left;} body:not(.dep) table .pick + :is(td,th){padding-left:6px;}
+/* Chegadas: linhas altas, fáceis de acertar com o dedo */
+body:not(.dep) tbody tr[data-idx] td{height:46px;padding-top:0;padding-bottom:0;}
 @media (max-width:430px){
-  body:not(.dep) table{font-size:.96rem;} body:not(.dep) th{font-size:.8rem;} body:not(.dep) .remarks{font-size:.74rem;}
-  body:not(.dep) :is(th,td):not(.pick){padding-left:2px;padding-right:2px;} body:not(.dep) :is(th,td):last-child{padding-right:8px;}
+  body:not(.dep) table{font-size:1.04rem;} body:not(.dep) th{font-size:.85rem;} body:not(.dep) .remarks{font-size:.8rem;}
+  body:not(.dep) :is(th,td){padding-left:2px;padding-right:2px;} body:not(.dep) :is(th,td):last-child{padding-right:8px;}
   body:not(.dep) td.stand span{min-width:2.3em;padding:2px 5px;}
-  td.pick{width:38px;} .pick label{min-width:38px;padding-left:4px;} th.pick{padding-left:6px;}
+  body:not(.dep) :is(th,td):first-child{padding-left:14px;}
 }
-@media (max-width:385px){ body:not(.dep) table{font-size:.89rem;} body:not(.dep) th{font-size:.74rem;} body:not(.dep) .remarks{font-size:.69rem;} body:not(.dep) td.stand span{padding-left:4px;padding-right:4px;} body:not(.dep) :is(th,td):last-child{padding-right:6px;} }
+@media (max-width:385px){ body:not(.dep) table{font-size:.96rem;} body:not(.dep) th{font-size:.8rem;} body:not(.dep) .remarks{font-size:.74rem;} body:not(.dep) td.stand span{padding-left:4px;padding-right:4px;} body:not(.dep) :is(th,td):last-child{padding-right:6px;} }
+@media (max-width:350px){ body:not(.dep) table{font-size:.86rem;} body:not(.dep) th{font-size:.7rem;} body:not(.dep) .remarks{font-size:.66rem;} body:not(.dep) :is(th,td):first-child{padding-left:10px;} }
 /* Partidas: 8 colunas têm de caber no iPhone ao alto */
 /* letra condensada só nesta tabela */
 body.dep table{font-family:"Barlow Semi Condensed",sans-serif;font-size:1rem;} body.dep table strong,body.dep td.stand span{font-weight:700;} body.dep td.stand span{padding:3px 4px;}
@@ -110,18 +104,10 @@ body.dep td.stand span{min-width:2.3em;padding:2px 4px;}
 .stand span,.stand-red span,.stand-green span{display:inline-block;min-width:2.6em;background:var(--plate);color:var(--plate-ink);font-weight:800;border-radius:3px;padding:4px 6px 2px;line-height:1.1;}
 .stand-red span{background:var(--stand-red);color:#fff;} .stand-green span{background:var(--stand-green);color:#fff;}
 .no-results,.loading{padding:28px 16px;text-align:center !important;color:var(--ink-2);white-space:normal;line-height:1.45;}
-.toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);
+.toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);
   color:var(--toast-ink);padding:12px 18px;border-radius:var(--r-md);font-weight:600;display:none;z-index:1000;pointer-events:none;
   background:var(--toast);box-shadow:0 6px 20px rgba(0,0,0,.35);width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.35;}
 .toast.err{background:var(--toast-err);}
-/* Chegadas: abre o mapa ao vivo do voo com a caixa marcada; sem nenhum marcado fica apagado */
-.map-btn{flex-shrink:0;display:flex;align-items:center;gap:12px;width:100%;min-height:68px;margin:0;padding:8px var(--right) calc(8px + env(safe-area-inset-bottom)) var(--left);border:0;background:var(--main);color:var(--main-ink);font-family:inherit;text-align:left;cursor:pointer;transition:background .24s ease,color .24s ease,box-shadow .24s ease;-webkit-tap-highlight-color:transparent;}
-body.dep .toast{bottom:calc(28px + env(safe-area-inset-bottom));}
-.map-btn:disabled{background:var(--track);color:var(--ink-2);cursor:default;} .map-btn:disabled .map-icon{background:none;} .map-btn:disabled > svg{opacity:0;} .map-btn > svg{transition:opacity .24s ease;}
-.map-btn:enabled:active{opacity:.85;} .map-btn:focus-visible{outline:3px solid var(--main-ink);outline-offset:-6px;}
-.map-icon{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;} .map-label{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2;} .map-label strong{font-size:1.15rem;font-weight:700;} .map-flight{font-size:1rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-/* Estacionar: botão verde ao lado de "Mapa ao vivo" (nas Partidas ocupa a linha toda) e mapa das zonas seguras */
-.actions{display:flex;flex-shrink:0;} .actions .map-btn{margin:0;min-width:0;flex:1;}
 .park-card{position:relative;background:var(--solid);border-radius:var(--r-lg);padding:20px;}
 .park-sub{margin:2px 0 0;color:var(--ink-2);}
 .park-state{display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border-radius:var(--r-md);background:var(--track);transition:background .3s ease,color .3s ease;}
@@ -170,7 +156,7 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .ticket-late{margin:8px 0 0;font-weight:700;color:var(--warn);}
 .ticket-reg dd{font-size:2.6rem;line-height:1.1;letter-spacing:.07em;} .ticket-type{margin:2px 0 0;min-height:1.3em;color:var(--ink-2);}
 .ticket-links{display:flex;flex-direction:column;align-items:center;margin-top:16px;} .ticket-links a{-webkit-tap-highlight-color:transparent;}
-.ticket-arr.ticket-reg{grid-auto-columns:auto;justify-content:space-between;} .ticket-arr div:last-child{text-align:right;}
+
 /* Partidas: Gate à esquerda e Stand à direita, um pouco maiores; a matrícula por baixo do Stand */
 .ticket-dep{grid-auto-columns:auto;justify-content:space-between;} .ticket-dep div:last-child,.ticket-dep-reg,.ticket-dep-type{text-align:right;}
 .ticket .ticket-dep dd{font-size:1.9rem;line-height:1.15;}
@@ -198,7 +184,6 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .check-go[data-kind=ok]{background:#15703D;color:#fff;}
 .check-go[data-kind=locked],.check-go[data-kind=gps]{min-height:56px;background:var(--support);color:var(--support-ink);box-shadow:inset 0 0 0 2px var(--support-edge);cursor:default;font-size:1.05rem;padding:0 14px;text-align:center;}
 .check-go:enabled:active{transform:scale(.97);} .check-go:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
-.radar-note{margin:4px 0 0;font-size:.92rem;color:var(--warn);font-weight:600;} .radar-note[hidden]{display:none;}
 .radar-credit{position:absolute;right:0;bottom:0;padding:2px 8px;border-radius:8px 0 0 0;background:var(--solid);font-size:.72rem;color:var(--ink-2);} .radar-credit a{color:inherit;}
 .radar-info{display:flex;justify-content:space-between;gap:12px;margin:8px 0 0;font-weight:600;font-variant-numeric:tabular-nums;} .radar-age{color:var(--ink-2);white-space:nowrap;} .radar.old .radar-age{color:var(--warn);}
 /* Partidas: em cima o stand no mapa (ocupa a altura livre), em baixo o cartão de embarque, mais compacto */
@@ -255,4 +240,4 @@ body .ticket dd .stand-red span,body .ticket dd .stand-green span,body.dep .tick
 .pin-card .check-go{margin-top:8px;}
 .pin-card .check-go:disabled{opacity:.7;cursor:default;}
 @media (prefers-reduced-motion:reduce){ .pin-input{animation:none !important;} }
-@media (prefers-reduced-motion:reduce){ .ticket-scrim,.ticket,.ticket-route svg,.ticket-aware,.radar-auto,.map-btn,.map-btn > svg,.park-state,.park-state *,.pick input,.pick input::after{animation:none !important;transition:none !important;} }
+@media (prefers-reduced-motion:reduce){ .ticket-scrim,.ticket,.ticket-route svg,.ticket-aware,.radar-auto,.park-state,.park-state *{animation:none !important;transition:none !important;} }

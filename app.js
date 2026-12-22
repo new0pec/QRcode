@@ -8,7 +8,7 @@ const HIDDEN_STANDS = ['141','142','143','144','145','146','147','114','115','11
 const GREEN_STANDS = ['200','201','202','203','204','205','206','207','208','209'];
 // Origens (chegadas) ou destinos (partidas) escondidos pelo filtro
 const HIDDEN_PLACES = ['YYZ','BOS','IAD','MIA','EWR','LAX','JFK','LHR','DUB','DXB'];
-const COLS = IS_DEP ? 8 : 7;
+const COLS = IS_DEP ? 8 : 6;
 const PLACE_WORD = IS_DEP ? 'destinos' : 'origens';
 
 let allFlights = [], shownFlights = [], selected = null, filterActive = false, searchTimeout = null;
@@ -77,10 +77,6 @@ async function loadFlights() {
     }
     const now = new Date(), cutoff = new Date(now.getTime() - 3 * 60 * 60 * 1000);
     allFlights = flights.filter(f => !f.flightTime || f.flightTime >= cutoff);
-    if (tracked && allFlights.length) { // dados novos do voo escolhido; se já saiu da lista, deixa de estar escolhido
-      const fresh = allFlights.find(f => sameFlight(f, tracked));
-      setTracked(fresh && fresh.registration ? fresh : null);
-    }
     renderTable(getFiltered());
     failing = false; lastRead = now;
   } catch (err) {
@@ -104,9 +100,7 @@ function rowHtml(f) {
   const rem = esc(f.remarks), remCls = rem.replace(/[^A-Z]/gi, '');
   const head = `<td><strong>${esc(f.fullFlight)}</strong></td><td>${esc(f.place)}</td><td>${esc(f.registration) || '—'}</td>${standCell(f)}`;
   if (IS_DEP) return head + `<td>${esc(f.gate)}</td><td>${esc(f.std)}</td><td>${esc(f.etd)}</td><td class="remarks ${remCls}">${rem}</td>`;
-  // Sem matrícula não há avião para procurar no mapa
-  const box = `<td class="pick"><label><input type="checkbox" aria-label="Ver ${esc(f.fullFlight)} no mapa"${f.registration ? '' : ' disabled'}${tracked && sameFlight(f, tracked) ? ' checked' : ''}></label></td>`;
-  return box + head + `<td>${esc(f.ata)}</td><td class="remarks ${remCls}">${rem}</td>`;
+  return head + `<td>${esc(f.ata)}</td><td class="remarks ${remCls}">${rem}</td>`;
 }
 
 function renderTable(list) {
@@ -125,7 +119,7 @@ function renderTable(list) {
   list.slice(0, maxRows).forEach((f, i) => {
     const tr = document.createElement('tr');
     tr.dataset.idx = i;
-    if (IS_DEP) tr.tabIndex = 0;
+    tr.tabIndex = 0;
     if (selected && selected.fullFlight === f.fullFlight) tr.classList.add('selected');
     tr.innerHTML = rowHtml(f);
     frag.appendChild(tr);
@@ -149,26 +143,9 @@ function showToast(msg, isErr) {
   toastTimer = setTimeout(() => toast.style.display = 'none', isErr ? 3500 : 1500);
 }
 
-// Só nas Chegadas: a caixa de uma linha escolhe o voo do botão "Mapa ao vivo", um de cada vez. Não interfere com o
-// toque na linha. Guarda-se no separador porque o iPhone pode recarregar a página ao voltar do busdriverlis.
-const TRACKED_KEY = 'vooNoMapa', COPIED_KEY = 'vooCopiado';
-let tracked = null;
-const sameFlight = (a, b) => a.fullFlight === b.fullFlight && a.sta === b.sta && a.place === b.place;
-function setTracked(f) {
-  const btn = document.getElementById('mapBtn');
-  if (!btn) return;
-  tracked = f;
-  tabSet(TRACKED_KEY, f ? JSON.stringify(f) : '');
-  btn.disabled = !f;
-  btn.querySelector('.map-flight').textContent = f ? [f.fullFlight, f.registration, f.place].filter(Boolean).join(' · ') : 'Escolhe um voo na lista';
-}
-function pickRow(box) {
-  const f = shownFlights[parseInt(box.closest('tr').dataset.idx, 10)];
-  document.querySelectorAll('#tbody .pick input').forEach(b => { if (b !== box) b.checked = false; });
-  setTracked(box.checked && f ? f : null);
-}
-
-// Só nas Chegadas: tocar numa linha copia VOO|MATRÍCULA|ORIGEM e abre o busdriverlis
+// Só nas Chegadas: o botão do cartão copia VOO|MATRÍCULA|ORIGEM e abre o busdriverlis. O voo guarda-se no separador
+// porque o iPhone pode recarregar a página ao voltar de lá.
+const COPIED_KEY = 'vooCopiado';
 function selectFlight(f, tr) {
   selected = f;
   document.querySelectorAll('#tbody tr.selected').forEach(r => r.classList.remove('selected'));
@@ -222,9 +199,8 @@ function openRow(tr) {
   const f = shownFlights[parseInt(tr.dataset.idx, 10)];
   if (f) (IS_DEP ? showTicket : showStandCheck)(f, tr);
 }
-document.getElementById('tbody').addEventListener('click', e => { if (!e.target.closest('.pick')) openRow(e.target.closest('tr')); });
-document.getElementById('tbody').addEventListener('change', e => { if (e.target.closest('.pick')) pickRow(e.target); });
-document.getElementById('tbody').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.target.closest('.pick')) { e.preventDefault(); openRow(e.target.closest('tr')); } });
+document.getElementById('tbody').addEventListener('click', e => openRow(e.target.closest('tr')));
+document.getElementById('tbody').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openRow(e.target.closest('tr')); } });
 const searchInput = document.getElementById('search');
 searchInput.addEventListener('input', () => {
   searchInput.value = searchInput.value.toUpperCase();
@@ -273,7 +249,7 @@ const AIRCRAFT = {
 
 // Minutos de atraso face ao STD (0 se sair a horas, adiantado ou sem hora nova); conta a passagem da meia-noite
 function delayMinutes(f) {
-  const t = IS_DEP ? f.atd || f.etd : f.ata || f.eta, plan = IS_DEP ? f.std : f.sta, ok = /^\d{2}:\d{2}$/;
+  const t = f.atd || f.etd, plan = f.std, ok = /^\d{2}:\d{2}$/;
   if (!ok.test(t) || !ok.test(plan) || /^CANCEL/.test(f.remarks)) return 0;
   const mins = v => { const [h, m] = v.split(':').map(Number); return h * 60 + m; };
   const diff = (mins(t) - mins(plan) + 1440) % 1440;
@@ -415,17 +391,16 @@ const RADAR_API = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? '/api/p
 const LIS = { lat: 38.7742, lon: -9.1342 };
 const RADAR_EVERY = 15 * 1000;
 const SOURCE_URL = { 'adsb.fi': 'https://adsb.fi', 'adsb.lol': 'https://adsb.lol' };
-// half: metade de baixo do cartão das Chegadas; o stand já está no mapa de cima, por isso sem sinal mostra a região de Lisboa
-function startRadar(box, reg, stand, half = false) {
+// Metade de baixo do cartão das Chegadas; o stand já está no mapa de cima, por isso sem sinal mostra a região de Lisboa
+function startRadar(box, reg, stand) {
   const $ = s => box.querySelector(s);
   const map = $('.radar-map'), planeEl = $('.radar-plane'), lisEl = $('.radar-lis'), text = $('.radar-text'), age = $('.radar-age'), source = $('.radar-source');
   let plane = null, stopped = false, timer = null, busy = false, askedAt = 0, offset = 0, me = null, watch = null;
-  // O stand do voo: um alfinete no mapa, na cor da lista. Sem posição conhecida, uma nota por baixo do mapa
+  // O stand do voo: um alfinete no mapa, na cor da lista
   const standEl = $('.radar-stand'), meEl = $('.radar-me'), pos = STAND_POS[stand], spot = pos && { lat: pos[0], lon: pos[1] };
   if (stand) {
     standEl.querySelector('b').textContent = stand;
     standEl.classList.add(standClass(stand) || 'stand-plain');
-    if (!spot && !half) { const note = $('.radar-note'); note.textContent = `Stand ${stand} ainda sem posição no mapa`; note.hidden = false; }
   }
   const nearLis = p => p && Math.hypot(metres(LIS, p).x, metres(LIS, p).y) < 4000;
   // Entre duas leituras o avião avança com a velocidade e o rumo reais, no máximo durante um minuto
@@ -440,8 +415,8 @@ function startRadar(box, reg, stand, half = false) {
     onDraw: () => {
       m.put(lisEl, LIS);
       if (plane) m.put(planeEl, place());
-      if (spot) { m.put(standEl, spot); standEl.hidden = half && !m.view.atLis; }
-      if (half) lisEl.style.display = spot && m.view.atLis ? 'none' : ''; // um só alfinete: o stand no aeroporto, LIS ao longe
+      if (spot) { m.put(standEl, spot); standEl.hidden = !m.view.atLis; }
+      lisEl.style.display = spot && m.view.atLis ? 'none' : ''; // um só alfinete: o stand no aeroporto, LIS ao longe
       if (me) { m.put(meEl, me); meEl.hidden = false; }
     },
     onTakeOver: () => box.classList.add('manual'),
@@ -470,7 +445,7 @@ function startRadar(box, reg, stand, half = false) {
   };
   const frame = p => {
     const w = map.clientWidth, h = map.clientHeight, { z: zFit, atLis } = p ? fit(p) : { z: 8, atLis: false };
-    const local = spot && (atLis || (!p && !half)) ? [p, spot, nearLis(me) && me].filter(Boolean) : null;
+    const local = spot && atLis ? [p, spot, nearLis(me) && me].filter(Boolean) : null;
     let z = zFit, a, b;
     if (local) ({ z, a, b } = around(local));
     else { a = m.project(p || LIS, z); b = atLis ? a : m.project(LIS, z); }
@@ -502,7 +477,7 @@ function startRadar(box, reg, stand, half = false) {
       source.textContent = plane.source; source.href = SOURCE_URL[plane.source] || '#'; source.hidden = !SOURCE_URL[plane.source];
       box.dataset.state = 'on';
       draw();
-    } else if (!plane) { box.dataset.state = 'none'; text.textContent = half ? 'Sem sinal aqui. Vê no FlightAware.' : spot ? `Sem sinal do avião · a mostrar o stand ${stand}` : 'Sem sinal: sobre o mar ou desligado'; }
+    } else if (!plane) { box.dataset.state = 'none'; text.textContent = 'Sem sinal aqui. Vê no FlightAware.'; }
   };
   const ask = async () => {
     if (busy || stopped || document.hidden || Date.now() - askedAt < RADAR_EVERY) return;
@@ -547,7 +522,6 @@ const radarBox = `<div class="radar" data-state="wait">
     <button type="button" class="radar-auto" aria-label="Voltar a mostrar o avião e Lisboa"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/><path d="M8 .8v2.6M8 12.6v2.6M.8 8h2.6M12.6 8h2.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Auto</button>
     <small class="radar-credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> <a class="radar-source" target="_blank" rel="noopener" hidden></a></small></div>
   <p class="radar-info"><span class="radar-text" aria-live="polite"></span><span class="radar-age"></span></p>
-  <p class="radar-note" hidden></p>
 </div>`;
 
 // Não se usa "inert" para bloquear a página por baixo dos avisos: no iPhone (Safari) uma zona que foi inert pode
@@ -560,46 +534,41 @@ document.addEventListener('focusin', e => {
 });
 
 let closeTicket = null;
-function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou botão), que recebe o foco ao fechar
+function showTicket(f, tr) { // só nas Partidas; tr: a linha tocada, que recebe o foco ao fechar
   if (closeTicket) return;
-  if (IS_DEP) {
-    selected = f;
-    document.querySelectorAll('#tbody tr.selected').forEach(r => r.classList.remove('selected'));
-    tr.classList.add('selected');
-  }
+  selected = f;
+  document.querySelectorAll('#tbody tr.selected').forEach(r => r.classList.remove('selected'));
+  tr.classList.add('selected');
   const page = document.querySelector('.container');
   const item = (name, value) => `<div><dt>${name}</dt><dd>${value || '–'}</dd></div>`;
   const stops = f.place.split(/\s+/).filter(Boolean); // voos com escala trazem mais de um código: "ACC TMS"
-  const lis = '<strong>LIS</strong>', away = `<strong class="${stops.length > 1 ? 'multi' : ''}">${esc(stops.join(' · ')) || '–'}</strong>`;
-  const cities = esc(stops.map(c => CITIES[c]).filter(Boolean).join(' · ')), radar = !IS_DEP && f.registration;
+  const away = `<strong class="${stops.length > 1 ? 'multi' : ''}">${esc(stops.join(' · ')) || '–'}</strong>`;
+  const cities = esc(stops.map(c => CITIES[c]).filter(Boolean).join(' · '));
   const stand = String(f.stand || '').trim(), standCls = standClass(stand), late = delayMinutes(f);
   const standHtml = stand && `<span class="${standCls}"><span>${esc(stand)}</span></span>`;
   const overlay = document.createElement('div');
-  overlay.className = IS_DEP ? 'ticket-scrim duo-scrim' : 'ticket-scrim';
+  overlay.className = 'ticket-scrim duo-scrim';
   const closeBtn = `<button type="button" class="ticket-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>`;
-  overlay.innerHTML = `<div class="ticket${IS_DEP ? ' duo' : ''}" role="dialog" aria-modal="true" aria-labelledby="ticketTitle" tabindex="-1">
-    ${IS_DEP ? `<section class="duo-stand" aria-label="Localização do stand"><div class="duo-head">${stand ? `<b class="duo-plate" aria-hidden="true">${esc(stand)}</b>` : ''}${standState}${closeBtn}</div>${standMap}</section>` : ''}
+  overlay.innerHTML = `<div class="ticket duo" role="dialog" aria-modal="true" aria-labelledby="ticketTitle" tabindex="-1">
+    <section class="duo-stand" aria-label="Localização do stand"><div class="duo-head">${stand ? `<b class="duo-plate" aria-hidden="true">${esc(stand)}</b>` : ''}${standState}${closeBtn}</div>${standMap}</section>
     <div class="ticket-top">
       <div class="ticket-head"><h2 id="ticketTitle">${esc(f.fullFlight)}</h2><span class="remarks ${esc(f.remarks).replace(/[^A-Z]/gi, '')}">${esc(f.remarks) || 'SEM ESTADO'}</span></div>
-      ${IS_DEP ? '' : closeBtn}
-      <div class="ticket-route">${IS_DEP ? lis : away}<i></i><svg width="30" height="30" viewBox="3 1 20 20" aria-hidden="true"><path transform="rotate(90 13 11)" d="M13 3c.7 0 1.2.6 1.2 1.4V9l6.3 3.6v1.7l-6.3-1.8v3.8l1.8 1.4V19L13 18.2l-3 .8v-1.3l1.8-1.4v-3.8l-6.3 1.8v-1.7L11.8 9V4.4C11.8 3.6 12.3 3 13 3z" fill="currentColor"/></svg><i></i>${IS_DEP ? away : lis}</div>
-      <div class="ticket-cities">${IS_DEP ? `<span>Lisboa</span><span>${cities}</span>` : `<span>${cities}</span><span>Lisboa</span>`}</div>
-      ${radar ? radarBox : ''}
-      <dl>${IS_DEP ? item('STD', esc(f.std)) + item('ETD', esc(f.etd)) + item('ATD', esc(f.atd)) : item('STA', esc(f.sta)) + item('ETA', esc(f.eta)) + item('ATA', esc(f.ata))}</dl>
+      <div class="ticket-route"><strong>LIS</strong><i></i><svg width="30" height="30" viewBox="3 1 20 20" aria-hidden="true"><path transform="rotate(90 13 11)" d="M13 3c.7 0 1.2.6 1.2 1.4V9l6.3 3.6v1.7l-6.3-1.8v3.8l1.8 1.4V19L13 18.2l-3 .8v-1.3l1.8-1.4v-3.8l-6.3 1.8v-1.7L11.8 9V4.4C11.8 3.6 12.3 3 13 3z" fill="currentColor"/></svg><i></i>${away}</div>
+      <div class="ticket-cities"><span>Lisboa</span><span>${cities}</span></div>
+      <dl>${item('STD', esc(f.std))}${item('ETD', esc(f.etd))}${item('ATD', esc(f.atd))}</dl>
       ${late ? `<p class="ticket-late">${delayText(late)}</p>` : ''}
     </div>
     <div class="ticket-stub">
-      ${IS_DEP ? `<dl class="ticket-dep">${item('Gate', esc(f.gate))}${item('Stand', standHtml)}</dl>
-      <dl class="ticket-reg ticket-dep-reg">${item('Matrícula', esc(f.registration))}</dl>` : `<dl class="ticket-reg ticket-arr">${item('Matrícula', esc(f.registration))}${item('Stand', standHtml)}</dl>`}
-      <p class="ticket-type${IS_DEP ? ' ticket-dep-type' : ''}">${esc(AIRCRAFT[f.eqt] || f.eqt)}</p>
+      <dl class="ticket-dep">${item('Gate', esc(f.gate))}${item('Stand', standHtml)}</dl>
+      <dl class="ticket-reg ticket-dep-reg">${item('Matrícula', esc(f.registration))}</dl>
+      <p class="ticket-type ticket-dep-type">${esc(AIRCRAFT[f.eqt] || f.eqt)}</p>
       ${radarLinks(f)}
     </div>
   </div>`;
   const onKey = e => { if (e.key === 'Escape') closeTicket(); };
-  let stopRadar = () => {}, place = null;
+  let place = null;
   closeTicket = () => {
     closeTicket = null;
-    stopRadar();
     if (place) place.stop();
     document.removeEventListener('keydown', onKey);
     hideFromReaders(page, false);
@@ -612,8 +581,8 @@ function showTicket(f, tr) { // tr: o elemento que abriu o cartão (linha ou bot
   hideFromReaders(page, true);
   document.body.appendChild(overlay);
   overlay.querySelector('.ticket').focus({ preventScroll: true });
-  if (IS_DEP) { place = startStand(overlay, stand); place.frame(); }
-  if (radar) stopRadar = startRadar(overlay.querySelector('.radar'), f.registration, stand);
+  place = startStand(overlay, stand);
+  place.frame();
 }
 
 const PARK_WEAK_GPS = 40; // com uma margem de erro maior do que esta (metros) não se diz se está dentro ou fora
@@ -862,14 +831,13 @@ function showStandCheck(f, tr) {
   document.body.appendChild(overlay);
   overlay.querySelector('.ticket').focus({ preventScroll: true });
   place.frame();
-  if (aware) stopRadar = startRadar(overlay.querySelector('.duo-plane .radar'), f.registration, stand, true);
+  if (aware) stopRadar = startRadar(overlay.querySelector('.duo-plane .radar'), f.registration, stand);
 }
 
-// Guarda dados só deste separador (o voo copiado e o voo no mapa)
+// Guarda dados só deste separador (o voo copiado)
 function tabGet(key) { try { return sessionStorage.getItem(key); } catch { return null; } }
 function tabSet(key, value) { try { value ? sessionStorage.setItem(key, value) : sessionStorage.removeItem(key); } catch { /* sem armazenamento */ } }
 
 if (!IS_DEP) {
-  document.getElementById('mapBtn').addEventListener('click', e => { if (tracked) showTicket(tracked, e.currentTarget); });
-  try { selected = JSON.parse(tabGet(COPIED_KEY)); setTracked(JSON.parse(tabGet(TRACKED_KEY))); } catch { /* sem voo guardado */ }
+  try { selected = JSON.parse(tabGet(COPIED_KEY)); } catch { /* sem voo guardado */ }
 }
