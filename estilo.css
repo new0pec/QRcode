@@ -126,19 +126,13 @@ body.dep .stand-red span,body.dep .stand-green span{min-width:2.3em;padding:2px 
 .stand-red span,.stand-green span{display:inline-block;min-width:2.6em;color:#fff;font-weight:700;border-radius:6px;padding:2px 6px;}
 .stand-red span{background:var(--stand-red);} .stand-green span{background:var(--stand-green);}
 .no-results,.loading{padding:28px 16px;text-align:center !important;color:var(--ink-2);white-space:normal;line-height:1.45;}
-.support{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:10px;padding:10px 14px;flex-shrink:0;border-radius:var(--r-lg);font-size:.95rem;font-weight:600;color:var(--support-ink);}
-.support.glass{background:var(--support);border-color:var(--support-edge);}
-.support span{margin-right:2px;}
-.support a{display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border-radius:999px;color:#0B1B33;font-weight:700;text-decoration:none;background:var(--amber);border:1px solid rgba(11,27,51,.15);}
-@media (hover:hover){ .support a:hover{background:#FFB940;} }
-.support a:active{background:#E0951A;}
 .toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);
   color:var(--ink);padding:12px 18px;border-radius:var(--r-md);font-weight:600;display:none;z-index:1000;pointer-events:none;
   background:var(--toast);border-color:var(--toast-edge);width:max-content;max-width:calc(100% - 32px);text-align:center;line-height:1.35;}
 .toast.err{background:var(--toast-err);border-color:var(--toast-err-edge);}
 /* Chegadas: abre o mapa ao vivo do voo com a caixa marcada; sem nenhum marcado fica apagado */
 .map-btn{flex-shrink:0;display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin:10px 0 0;padding:6px 16px 6px 10px;border:0;border-radius:var(--r-lg);background:#2159E8;color:#fff;font-family:inherit;text-align:left;cursor:pointer;box-shadow:0 8px 22px rgba(33,89,232,.32);transition:transform .16s ease,background .24s ease,color .24s ease,box-shadow .24s ease;-webkit-tap-highlight-color:transparent;}
-.toast{bottom:calc(154px + env(safe-area-inset-bottom));}
+body.dep .toast{bottom:calc(28px + env(safe-area-inset-bottom));}
 .map-btn:disabled{background:var(--glass);color:var(--ink-2);box-shadow:inset 0 0 0 1px var(--edge);cursor:default;} .map-btn:disabled .map-icon{background:var(--track);} .map-btn:disabled > svg{opacity:0;} .map-btn > svg{transition:opacity .24s ease;}
 .map-btn:enabled:active{transform:scale(.98);background:#1A49C4;} .map-btn:focus-visible{outline:3px solid var(--amber);outline-offset:2px;}
 .map-icon{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;} .map-label{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2;} .map-label strong{font-size:1.15rem;font-weight:700;} .map-flight{font-size:1rem;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
