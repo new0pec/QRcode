@@ -165,6 +165,7 @@ function getFiltered() {
   if (filterActive) list = list.filter(f => !HIDDEN_STANDS.includes(String(f.stand || '').trim()) && !HIDDEN_PLACES.includes(String(f.place || '').trim().toUpperCase()));
   const q = plain(document.getElementById('search').value);
   if (!q) return list;
+  if (!IS_DEP) return searchArrivals(list, q);
   // Campos de cada voo: códigos (voo, origem/destino, matrícula, stand, gate) e nomes das cidades, sem acentos
   const fields = f => {
     const codes = String(f.place || '').toUpperCase().split(/\s+/).filter(Boolean);
@@ -189,10 +190,32 @@ function getFiltered() {
   });
   return [...exact, ...partial, ...others];
 }
+// Chegadas: só os voos que batem no número do voo, na origem (código ou cidade), na matrícula ou no stand
+function searchArrivals(list, q) {
+  const code = v => plain(v).replace(/[\s-]+/g, ''), k = code(q), long = k.length >= 3; // "TP 1439" e "CS-TTZ" também servem
+  if (!k) return list;
+  const rows = list.map(f => {
+    const places = String(f.place || '').toUpperCase().split(/\s+/).filter(Boolean);
+    return { f, flight: code(f.fullFlight), number: code(f.number), reg: code(f.registration), stand: code(f.stand), places,
+      city: places.map(c => plain(CITIES[c])).some(c => c && (c.startsWith(q) || c.split(/[\s-]+/).some(w => w.startsWith(q)))) };
+  });
+  const pick = test => rows.filter(test).map(v => v.f);
+  // 3 caracteres são quase sempre o fim da matrícula, a origem ou o stand: "EIN" é Eindhoven, não as matrículas EI-N…
+  if (k.length === 3) {
+    const exact = pick(v => v.reg.endsWith(k) || v.places.includes(k) || v.stand === k || v.flight.includes(k) || v.city);
+    if (exact.length) return exact;
+  }
+  return pick(v => v.flight.startsWith(k) || v.number.startsWith(k) || v.reg.startsWith(k) || v.stand.startsWith(k) || v.city
+    || v.places.some(p => p.startsWith(k)) || (long && (v.flight.includes(k) || v.reg.includes(k))));
+}
 // Maiúsculas e sem acentos, para "Bogotá" e "BOGOTA" serem iguais
 function plain(v) { return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim(); }
 
-function doSearch() { clearTimeout(searchTimeout); renderTable(getFiltered()); }
+function doSearch() {
+  clearTimeout(searchTimeout);
+  renderTable(getFiltered());
+  if (!IS_DEP) document.querySelector('.table-wrap').scrollTop = 0; // os resultados começam sempre no topo
+}
 
 function openRow(tr) {
   if (!tr || !tr.dataset.idx) return;
@@ -205,8 +228,8 @@ const searchInput = document.getElementById('search');
 searchInput.addEventListener('input', () => {
   searchInput.value = searchInput.value.toUpperCase();
   const q = searchInput.value.trim();
-  // Atualiza sozinho com 3 letras (matrícula) ou quando limpa
-  if (q.length === 3 || q.length === 0) { clearTimeout(searchTimeout); searchTimeout = setTimeout(doSearch, 100); }
+  // As Chegadas atualizam a cada letra; as Partidas com 3 letras (matrícula) ou quando limpa
+  if (!IS_DEP || q.length === 3 || q.length === 0) { clearTimeout(searchTimeout); searchTimeout = setTimeout(doSearch, 100); }
 });
 searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); searchInput.blur(); } });
 document.getElementById('clearBtn').addEventListener('click', () => { searchInput.value = ''; doSearch(); searchInput.focus(); });
