@@ -2,7 +2,7 @@
 :root{ /* noite: letras amarelas sobre preto, para não encandear na placa */
   --yellow:#FFD200; --black:#141414;
   --amber:#FFD200;          /* foco e avião da rota */
-  --band:#202020; --band-ink:#FFD200;              /* faixa do topo */
+  --band:#202020; --band-ink:#FFD200; --tab-off:#E4E4DE; --rail:#5A5A55;              /* faixa do topo */
   --plate:#F4F4EF; --plate-ink:#141414;            /* placa do stand */
   --main:#FFD200; --main-ink:#141414;              /* botão principal */
   --glass:#2E2E2C; --edge:transparent; --rule:#3A3A37; --strong:#FFD200;
@@ -21,7 +21,7 @@
 /* Modo de dia: amarelo e preto da sinalética, sobre branco, para ler ao sol na placa (07:00–18:59) */
 :root[data-theme=day]{
   --amber:#141414;
-  --band:#FFD200; --band-ink:#141414;
+  --band:#FFD200; --band-ink:#141414; --tab-off:#141414; --rail:#A88B00;
   --plate:#141414; --plate-ink:#fff;
   --main:#141414; --main-ink:#FFD200;
   --glass:#fff; --rule:#D5D5D0; --strong:#141414;
@@ -44,13 +44,22 @@ body{
 }
 /* A faixa do topo e o botão do fundo vão de lado a lado; em ecrãs largos o conteúdo fica centrado */
 .container{--side:max(14px,(100vw - 1100px)/2);--left:max(var(--side),env(safe-area-inset-left));--right:max(var(--side),env(safe-area-inset-right));height:100%;display:flex;flex-direction:column;overflow:hidden;}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(12px + env(safe-area-inset-top)) var(--right) 10px var(--left);background:var(--band);color:var(--band-ink);flex-shrink:0;}
-.header-right{display:flex;align-items:center;gap:8px;min-width:0;}
-/* Mesmo tamanho nas duas páginas, para o botão Partidas/Chegadas ficar exatamente no mesmo sítio */
+/* Chegadas e Partidas: a página aberta é o título, a outra é uma ligação. Um avião puxa a linha para a página aberta.
+   Sobre o amarelo (dia) as duas são pretas: a diferença está no peso da letra, na linha e no avião, nunca numa cor clara */
+.tabs{--line-w:calc(50% - 8px);position:relative;display:grid;grid-template-columns:1fr 1fr;margin:0;padding:calc(6px + env(safe-area-inset-top)) var(--right) 0 var(--left);background:var(--band);flex-shrink:0;}
+.tab{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;height:54px;margin:0 0 16px;color:var(--tab-off);font-size:min(1.4rem,5.8vw);font-weight:600;line-height:1;letter-spacing:-.01em;text-decoration:none;white-space:nowrap;border-radius:var(--r-md);-webkit-tap-highlight-color:transparent;transition:background .16s ease;}
+h1.tab{color:var(--band-ink);font-weight:900;} a.tab:active{background:var(--press);} a.tab:focus-visible{outline:3px solid var(--band-ink);outline-offset:-3px;}
+.tab-icon{flex-shrink:0;margin-top:-.25em;}
+.tabs::after{content:"";position:absolute;left:var(--left);right:var(--right);bottom:15px;border-top:2px dashed var(--rail);}
+.tab-line{position:absolute;z-index:1;left:var(--left);right:var(--right);bottom:14px;height:4px;pointer-events:none;}
+.tab-line::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--line-w);background:var(--band-ink);}
+.tab-line svg{position:absolute;top:-11px;left:-4px;transform:scaleX(-1);fill:var(--band-ink);stroke:var(--band);stroke-width:1.6;paint-order:stroke;}
+body.dep .tab-line::before{left:auto;right:0;} body.dep .tab-line svg{left:auto;right:-4px;transform:none;}
+/* Ao mudar de página o avião atravessa o ecrã, sempre de nariz para a frente */
+.troca .tab-line{animation:tab-fly-left .55s cubic-bezier(.3,.8,.25,1);} .troca body.dep .tab-line{animation-name:tab-fly-right;}
+@keyframes tab-fly-left{from{transform:translateX(calc(50% + 8px));}} @keyframes tab-fly-right{from{transform:translateX(calc(-50% - 8px));}}
+@media (prefers-reduced-motion:reduce){ .troca .tab-line{animation:none !important;} }
 .glass{background:var(--glass);}
-.nav-link{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:124px;flex-shrink:0;min-height:44px;padding:0 10px;border-radius:var(--r-md);color:var(--main-ink);font-size:1rem;font-weight:700;text-decoration:none;white-space:nowrap;}
-.nav-link.glass{background:var(--main);} .nav-link:active{transform:scale(.97);}
-h1{font-size:2.1rem;font-weight:900;letter-spacing:-.01em;line-height:1;margin:0;padding-top:.12em;}
 .toolbar{display:flex;gap:4px;padding:0 var(--right) 14px var(--left);background:var(--band);align-items:stretch;flex-shrink:0;}
 .search-wrap{position:relative;flex:1;min-width:0;display:flex;align-items:center;border-radius:var(--r-md);}
 input[type=search]{-webkit-appearance:none;appearance:none;background:transparent;border:0;color:var(--ink);

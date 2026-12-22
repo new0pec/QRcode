@@ -22,7 +22,8 @@ function applyTheme() {
 }
 applyTheme();
 setInterval(applyTheme, 5 * 60 * 1000);
-if (IS_DEP) document.body.classList.add('dep');
+// Avisa a outra página de que veio daqui, para o avião do topo atravessar o ecrã ao abrir
+document.querySelector('a.tab').addEventListener('click', () => tabSet('troca', '1'));
 
 function esc(v) { return String(v || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
