@@ -596,7 +596,7 @@ function showTicket(f, tr) { // só nas Partidas; tr: a linha tocada, que recebe
   hideFromReaders(page, true);
   document.body.appendChild(overlay);
   overlay.querySelector('.ticket').focus({ preventScroll: true });
-  place = startStand(overlay, stand);
+  place = startStand(overlay, stand, f.eqt);
   place.frame();
 }
 
@@ -683,6 +683,57 @@ const STAND_CENTRE = {
   '123': [38.771599, -9.131344], '124': [38.772066, -9.131456], '125': [38.772543, -9.131590], '126': [38.772925, -9.131838], '141': [38.773733, -9.131448],
   '142': [38.774296, -9.131440], '143': [38.774906, -9.131645], '144': [38.775499, -9.131796], '145': [38.776108, -9.131949], '146': [38.776720, -9.132114]
 };
+// Para onde aponta o nariz do avião em cada stand, em graus a partir do norte: o sentido da linha de entrada no OpenStreetMap.
+// 602, 605 e 608: a linha do OpenStreetMap não coincide com o ponto marcado à mão; usam o sentido da fila (601 e 603).
+const STAND_DIR = {};
+Object.entries({
+  17: '706',
+  30: '705',
+  74: '221 222 223 224 225',
+  77: '702 703',
+  78: '104 105 106 107 108 114 125 126 141 301 302 411 412 413 414 415 416 421 422 423 424 425 426 701',
+  79: '116 117 123 124 142 143 144 145',
+  80: '115 122',
+  121: '146',
+  168: '102 103 200 201 202 203 204 205 207 208 209 231 232 233 600 601 602 603 604 605 606 607 608 609',
+  169: '206',
+  187: '147',
+  257: '503 504 505 704',
+  258: '401 402 403 404 405 501 502 506',
+  302: '806',
+  303: '803 804 805',
+  304: '802',
+  320: '801'
+}).forEach(([deg, stands]) => stands.split(' ').forEach(k => { STAND_DIR[k] = Number(deg); }));
+// Medidas reais em metros, por código do FLIC: comprimento, envergadura, largura da fuselagem e motores
+// (2 ou 4 nas asas, r: na cauda, p: hélices). Um código que não esteja aqui fica sem silhueta.
+const PLANE_SIZE = {
+  221: [35, 35.1, 3.5, 2], 223: [38.7, 35.1, 3.5, 2], 318: [31.4, 34.1, 4, 2], 319: [33.8, 34.1, 4, 2], 320: [37.6, 34.1, 4, 2], 321: [44.5, 34.1, 4, 2], '32A': [37.6, 35.8, 4, 2], '32B': [44.5, 35.8, 4, 2], '32N': [37.6, 35.8, 4, 2], '32Q': [44.5, 35.8, 4, 2],
+  332: [58.8, 60.3, 5.6, 2], 333: [63.7, 60.3, 5.6, 2], 338: [58.8, 64, 5.6, 2], 339: [63.7, 64, 5.6, 2], 343: [63.7, 60.3, 5.6, 4], 346: [75.4, 63.5, 5.6, 4], 351: [73.8, 64.8, 6, 2], 359: [66.8, 64.8, 6, 2], 388: [72.7, 79.8, 7.1, 4],
+  738: [39.5, 34.3, 3.8, 2], 739: [42.1, 34.3, 3.8, 2], '73G': [33.6, 34.3, 3.8, 2], '73H': [39.5, 35.8, 3.8, 2], '73J': [42.1, 35.8, 3.8, 2], '73W': [33.6, 35.8, 3.8, 2], '7S8': [39.5, 35.8, 3.8, 2], '7M8': [39.5, 35.9, 3.8, 2], '7M9': [42.2, 35.9, 3.8, 2],
+  752: [47.3, 38.1, 3.8, 2], '75W': [47.3, 41.1, 3.8, 2], 763: [54.9, 47.6, 5, 2], '76W': [54.9, 50.9, 5, 2], 764: [61.4, 51.9, 5, 2], 772: [63.7, 60.9, 6.2, 2], '77L': [63.7, 64.8, 6.2, 2], '77W': [73.9, 64.8, 6.2, 2], 781: [68.3, 60.1, 5.8, 2], 788: [56.7, 60.1, 5.8, 2], 789: [62.8, 60.1, 5.8, 2],
+  290: [36.2, 33.7, 3, 2], 295: [41.5, 35.1, 3, 2], E70: [29.9, 26, 3, 2], E75: [31.7, 26, 3, 2], E7W: [31.7, 28.7, 3, 2], E90: [36.2, 28.7, 3, 2], E95: [38.7, 28.7, 3, 2],
+  AT4: [22.7, 24.6, 2.9, 'p'], AT7: [27.2, 27.1, 2.9, 'p'], DH4: [32.8, 28.4, 2.7, 'p'], CR7: [32.3, 23.2, 2.7, 'r'], CR9: [36.2, 24.9, 2.7, 'r'], CRK: [39.1, 26.2, 2.7, 'r'], ER3: [26.3, 20, 2.3, 'r'], DF9: [20.2, 21.4, 2.5, 'r']
+};
+// Silhueta vista de cima, em metros, com o centro do avião em 0,0 e o nariz para cima. Todas as peças rodam no mesmo
+// sentido, para as zonas sobrepostas ficarem cheias.
+function planePath([len, span, wide, engines]) {
+  const f = wide / 2, half = span / 2, prop = engines === 'p', rear = engines === 'r', n = v => (Math.round(v * 100) / 100);
+  const y = v => n(v - len / 2), poly = pts => `M${pts.map(([a, b]) => `${n(a)} ${y(b)}`).join('L')}Z`;
+  const root = len * (prop ? .4 : rear ? .42 : .3), chord = prop ? span * .11 : span * .19, tip = prop ? chord * .6 : span * .04, slope = prop ? .04 : rear ? .45 : len > 50 ? .62 : .5;
+  const edge = x => root + x * slope, kink = half * .36;
+  const body = `M0 ${y(0)}C${n(f * .75)} ${y(0)} ${n(f)} ${y(wide * .8)} ${n(f)} ${y(wide * 1.5)}L${n(f)} ${y(len * .72)}C${n(f)} ${y(len * .86)} ${n(f * .35)} ${y(len * .97)} 0 ${y(len)}C${n(-f * .35)} ${y(len * .97)} ${n(-f)} ${y(len * .86)} ${n(-f)} ${y(len * .72)}L${n(-f)} ${y(wide * 1.5)}C${n(-f)} ${y(wide * .8)} ${n(-f * .75)} ${y(0)} 0 ${y(0)}Z`;
+  const back = root + chord, wing = poly([[-half, edge(half)], [0, root], [half, edge(half)], [half, edge(half) + tip], [kink, prop ? back : Math.max(back, edge(kink) + chord * .6)], [-kink, prop ? back : Math.max(back, edge(kink) + chord * .6)], [-half, edge(half) + tip]]);
+  const t = span * (rear || prop ? .15 : .175), at = len * (rear || prop ? .9 : .86), tc = len * .09;
+  const tail = poly([[-t, at + t * .6], [0, at], [t, at + t * .6], [t, at + t * .6 + tc * .45], [0, at + tc], [-t, at + t * .6 + tc * .45]]);
+  const pod = (x, top, w, l) => { const c = w * .35; return poly([[x - w / 2 + c, top], [x + w / 2 - c, top], [x + w / 2, top + c], [x + w / 2 - c * .5, top + l], [x - w / 2 + c * .5, top + l], [x - w / 2, top + c]]); };
+  const each = (x, fn) => fn(-x) + fn(x);
+  let motors;
+  if (prop) motors = each(half * .31, x => pod(x, root - chord * .7, 1.3, chord * 1.7) + poly([[x - 2, root - chord * .72], [x + 2, root - chord * .72], [x + 2, root - chord * .72 + .35], [x - 2, root - chord * .72 + .35]]));
+  else if (rear) motors = each(f + .9, x => pod(x, len * .72, 1.6, len * .12));
+  else motors = (engines === 4 ? [.3, .6] : [.33]).map(p => each(half * p, x => pod(x, edge(half * p) - wide * .85, wide * .6, wide * 1.35))).join('');
+  return body + wing + tail + motors;
+}
 function standZone(k) {
   const p = STAND_CENTRE[k] || STAND_POS[k];
   return p && { lat: p[0], lon: p[1], r: STAND_WIDE.includes(k) ? STAND_R_WIDE : STAND_R_NARROW };
@@ -712,9 +763,13 @@ const standMap = `<div class="radar park-radar">
 </div>`;
 // onMe recebe cada nova posição tua.
 // Liga o estado e o mapa que estão dentro de root. onState recebe ok, locked, gps, free ou plain sempre que o estado muda.
-function startStand(root, stand, onState = () => {}, onMe = () => {}) {
+function startStand(root, stand, eqt, onState = () => {}, onMe = () => {}) {
   const pos = STAND_POS[stand], spot = pos && { lat: pos[0], lon: pos[1] };
   const zone = spot && standZone(stand); // círculo do avião; spot é o ponto vermelho (o pino)
+  // Silhueta do avião deste voo, à escala. Nos stands marcados no nariz é o nariz que fica no ponto; nos outros é o centro.
+  const size = spot && STAND_DIR[stand] !== undefined && PLANE_SIZE[eqt], turn = STAND_DIR[stand] * Math.PI / 180;
+  const ahead = (p, far, side = 0) => ({ lat: p.lat + (far * Math.cos(turn) - side * Math.sin(turn)) / 110574, lon: p.lon + (far * Math.sin(turn) + side * Math.cos(turn)) / (111320 * Math.cos(p.lat * Math.PI / 180)) });
+  const hull = size && { at: STAND_CENTRE[stand] ? ahead(spot, -size[0] / 2) : spot, d: planePath(size) };
   const $ = s => root.querySelector(s);
   const box = $('.park-radar'), map = $('.check-map'), layer = $('.park-layer'), meEl = $('.park-me'), standEl = $('.radar-stand'), state = $('.park-state');
   const NS = 'http://www.w3.org/2000/svg';
@@ -731,6 +786,7 @@ function startStand(root, stand, onState = () => {}, onMe = () => {}) {
       if (spot) {
         const q = m.onMap(zone);
         shape('circle', { class: 'check-area', cx: q.x, cy: q.y, r: zone.r / m.mpp(zone.lat) });
+        if (hull) { const c = m.onMap(hull.at); shape('path', { class: 'check-plane', d: hull.d, transform: `translate(${c.x} ${c.y}) rotate(${STAND_DIR[stand]}) scale(${1 / m.mpp(hull.at.lat)})` }); }
         m.put(standEl, spot); standEl.hidden = false;
       }
       if (offStandOK) {
@@ -751,6 +807,7 @@ function startStand(root, stand, onState = () => {}, onMe = () => {}) {
     const mine = me && { ...me, pad: [16, 16, 22, 16] };
     if (!spot) return [mine || { ...LIS, pad: [0, 0, 0, 0] }];
     const pts = [{ ...spot, pad: [40, 26, 4, 26] }, ...circle(zone, [4, 4, 4, 4])];
+    if (hull) for (const [far, side] of [[size[0] / 2, 0], [-size[0] / 2, 0], [-size[0] * .12, size[1] / 2], [-size[0] * .12, -size[1] / 2]]) pts.push({ ...ahead(hull.at, far, side), pad: [4, 4, 4, 4] });
     if (mine) pts.push(mine);
     // Pausa ligada: mostra também a zona da pausa, até estares mais perto do stand do que dela
     if (offStandOK && me && distM(BREAK_ZONE, me) - BREAK_ZONE.r < distM(zone, me) - zone.r) pts.push(...circle(BREAK_ZONE, [4, 4, 4, 4]));
@@ -820,7 +877,7 @@ function showStandCheck(f, tr) {
   // ok: estás no stand (botão verde); locked: longe do stand, bloqueado até lá chegares; gps: GPS fraco,
   // bloqueado até a posição ficar precisa; free: interruptor ligado e dentro da zona da pausa, deixa continuar fora do stand;
   // plain (sem stand, sem posição, sem localização): botão normal
-  const place = startStand(overlay.querySelector('.duo-stand'), stand, button => {
+  const place = startStand(overlay.querySelector('.duo-stand'), stand, f.eqt, button => {
     go.dataset.kind = button;
     go.disabled = button === 'locked' || button === 'gps';
     go.textContent = button === 'locked' ? (offStandOK ? 'Vai para o stand ou para a zona da pausa' : 'Vai para o stand para gerar o QR code!') : button === 'gps' ? 'À espera de GPS preciso…' : button === 'free' ? 'Continuar fora do stand' : 'Continuar para o QR code';
